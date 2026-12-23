@@ -278,7 +278,7 @@
       "type": "integer",
       "ui_width": 3,
       "default": 5,
-      "hint": "Red, then green, then a flashing yellow. 0 = never"
+      "hint": "Red, then a flashing yellow, then green. 0 = never"
     },
     {
       "title": "Red time (seconds)",

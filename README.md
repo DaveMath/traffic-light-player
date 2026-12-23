@@ -6,7 +6,7 @@ Modified copy of [info-beamer package-hd-player](https://github.com/info-beamer/
 - Corrects for a panel whose shape differs from its video mode
 - Shows a different photo from the same playlist in each lens (or the same one), and each lens can change at its own pace
 - Crossfade, soft wipe or circle transition, without dipping to black
-- Traffic light effect: red, green, then a flashing yellow lens
+- Traffic light effect: red, a flashing yellow lens, then green
 - Ruler pattern for alignment
 - Images only
 

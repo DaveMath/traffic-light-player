@@ -88,7 +88,7 @@ Based on [package-hd-player](https://github.com/info-beamer/package-hd-player).
 
 ## The traffic light
 
-Every few minutes the housing acts like a traffic light: red in the top lens, green in the bottom lens, then the yellow lens flashes. There is no monitor behind the center of the yellow lens, but the bottom of the top monitor and the top of the bottom monitor both reach behind it. Lighting only those hidden rows makes the yellow lens glow.
+Every few minutes the housing acts like a traffic light: red in the top lens, the yellow lens flashes, then green in the bottom lens. There is no monitor behind the center of the yellow lens, but the bottom of the top monitor and the top of the bottom monitor both reach behind it. Lighting only those hidden rows makes the yellow lens glow. They are lit white, because the lens itself is already yellow.
 
 ## Notes from debugging
 

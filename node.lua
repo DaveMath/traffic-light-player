@@ -281,8 +281,9 @@ local function lit(t, t1, t2, fade)
     return ease(math.min(1, (t - t1) / fade, (t2 - t) / fade))
 end
 
--- Every few minutes: red in the top lens, green in the bottom lens, then
--- the yellow lens in the middle flashes. The photos keep running underneath.
+-- Every few minutes: red in the top lens, the yellow lens in the middle
+-- flashes, then green in the bottom lens. The yellow lens is lit with white,
+-- since the lens itself is yellow. The photos keep running underneath.
 local function draw_signal()
     local a = Config.get_align()
     local every = (a.signal_every or 0) * 60
@@ -306,8 +307,9 @@ local function draw_signal()
     local dark = lit(t, 0, total, FADE)
     local on = t - FADE
     local yellow = 0
-    if on > red + green and on < red + green + flashes * FLASH then
-        yellow = lit((on - red - green) % FLASH, 0, FLASH * 0.6, 0.08)
+    local go = red + flashes * FLASH -- when green starts
+    if on > red and on < go then
+        yellow = lit((on - red) % FLASH, 0, FLASH * 0.6, 0.08)
     end
 
     local function lamp(x1, y1, x2, y2, r, g, b, level, flat)
@@ -324,10 +326,10 @@ local function draw_signal()
         local y2 = math.min(h, a[role .. "_to"] or h)
         if role == "top" then
             lamp(0, y1, w, y2, 1, 0.05, 0.02, lit(on, 0, red, 0.15), 0)
-            lamp(0, y2 + 15, w, h, 1, 0.85, 0.35, yellow, 1)
+            lamp(0, y2 + 15, w, h, 1, 1, 1, yellow, 1)
         else
-            lamp(0, y1, w, y2, 0.0, 0.95, 0.45, lit(on, red, red + green, 0.15), 0)
-            lamp(0, 0, w, y1 - 15, 1, 0.85, 0.35, yellow, 1)
+            lamp(0, y1, w, y2, 0.0, 0.95, 0.45, lit(on, go, go + green, 0.15), 0)
+            lamp(0, 0, w, y1 - 15, 1, 1, 1, yellow, 1)
         end
     end)
 end
