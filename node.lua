@@ -85,11 +85,26 @@ local function is_schedule_active_at(schedule, probe_time)
     return false
 end
 
+-- "Boats, Old cars" -> {"boats", "old cars"}
+local function split_names(text)
+    local names = {}
+    for name in tostring(text or ""):gmatch("[^,]+") do
+        name = name:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+        if name ~= "" then
+            names[#names+1] = name
+        end
+    end
+    return names
+end
+
+local MIN_THEME_PHOTOS = 4 -- fewer can't fill two lenses without repeats
+
 local Config = (function()
     local playlist = {}
     local portrait = false
     local rotation = 0
     local align = {}
+    local themes = {} -- names of the themes in use, in playing order
     local idle_img = nil
 
     local config_file = "config.json"
@@ -123,6 +138,7 @@ local Config = (function()
         gl.setup(NATIVE_WIDTH, NATIVE_HEIGHT)
 
         playlist = {}
+        local counts = {}
         for _, item in ipairs(config.playlist) do
             if item.duration > 0 then
                 local format = item.file.metadata and item.file.metadata.format
@@ -130,7 +146,15 @@ local Config = (function()
                 if (config.test_seconds or 0) > 0 then
                     duration = config.test_seconds
                 end
+                local in_theme = {}
+                for _, name in ipairs(split_names(item.themes)) do
+                    if not in_theme[name] then
+                        in_theme[name] = true
+                        counts[name] = (counts[name] or 0) + 1
+                    end
+                end
                 playlist[#playlist+1] = {
+                    in_theme = in_theme,
                     duration = duration,
                     format = format,
                     asset = resource.open_file(item.file.asset_name),
@@ -146,14 +170,22 @@ local Config = (function()
             end
         end
 
+        themes = {}
+        for _, name in ipairs(split_names(config.theme_order)) do
+            if (counts[name] or 0) >= MIN_THEME_PHOTOS then
+                themes[#themes+1] = name
+            end
+        end
+
         node.gc()
     end)
 
-    local function get_playlist_at(t)
+    local get_playlist_at
+    function get_playlist_at(t, theme)
         local scheduled_playlist = {}
         local offset = 0
         for _, item in ipairs(playlist) do
-            if is_schedule_active_at(item.schedule, t) then
+            if (not theme or item.in_theme[theme]) and is_schedule_active_at(item.schedule, t) then
                 item.offset = offset
                 scheduled_playlist[#scheduled_playlist+1] = item
                 offset = offset + item.duration
@@ -162,6 +194,9 @@ local Config = (function()
         if #playlist > 0 then
             printf("%d/%d scheduled playlist items of %.4fs", #scheduled_playlist, #playlist, offset)
         end
+        if theme and #scheduled_playlist == 0 then
+            return get_playlist_at(t) -- nothing in this theme right now
+        end
         return scheduled_playlist, offset
     end
 
@@ -169,6 +204,7 @@ local Config = (function()
         get_playlist_at = get_playlist_at;
         get_idle_img = function() return idle_img end;
         get_align = function() return align end;
+        get_themes = function() return themes end;
         get_rotation = function() return rotation, portrait end;
     }
 end)()
@@ -281,23 +317,34 @@ local function lit(t, t1, t2, fade)
     return ease(math.min(1, (t - t1) / fade, (t2 - t) / fade))
 end
 
--- Every few minutes: red in the top lens, the yellow lens in the middle
--- flashes, then green in the bottom lens. The yellow lens is lit with white,
--- since the lens itself is yellow. The photos keep running underneath.
-local function draw_signal()
+local FLASH, FADE = 0.9, 0.6
+
+-- Seconds between two runs of the lights and how long one takes, or nil if
+-- the lights are off. A run starts whenever the clock is a multiple of every.
+local function signal_times()
     local a = Config.get_align()
     local every = (a.signal_every or 0) * 60
     if every <= 0 or not is_split() then
         return
     end
-    local red, green = a.signal_red or 5, a.signal_green or 5
-    local flashes = a.signal_yellow or 3
-    local FLASH, FADE = 0.9, 0.6
-    local total = red + green + flashes * FLASH
-    if total <= 0 then
+    local lights = (a.signal_red or 5) + (a.signal_green or 5) + (a.signal_yellow or 3) * FLASH
+    if lights <= 0 then
         return
     end
-    total = total + FADE * 2
+    return every, lights + FADE * 2
+end
+
+-- Every few minutes: red in the top lens, the yellow lens in the middle
+-- flashes, then green in the bottom lens. The yellow lens is lit with white,
+-- since the lens itself is yellow. The photos keep running underneath.
+local function draw_signal()
+    local every, total = signal_times()
+    if not every then
+        return
+    end
+    local a = Config.get_align()
+    local red, green = a.signal_red or 5, a.signal_green or 5
+    local flashes = a.signal_yellow or 3
 
     local t = now % every
     if t > total then
@@ -409,6 +456,7 @@ local ImageJob = function(item, ctx, fn)
     fn.wait_t(ctx.starts - settings.IMAGE_PRELOAD)
 
     local res = resource.load_image(item.asset:copy())
+    ctx.res = res
 
     for now in fn.wait_next_frame do
         local state, err = res:state()
@@ -485,6 +533,7 @@ local function Lane(lens)
     local jobs = {}
     local seq = 0
     local offset = nil
+    local start_offset = nil
     local scheduled_until = 0
     local lane = {lens = lens, settled = 0}
 
@@ -498,10 +547,18 @@ local function Lane(lens)
         return false
     end
 
-    function lane.reset()
+    -- Drops all photos. New ones start at the given time (or right away),
+    -- from the given place in the playlist (or the beginning).
+    function lane.reset(starts, from)
+        for _, job in ipairs(jobs) do
+            if job.ctx.res then
+                job.ctx.res:dispose()
+            end
+        end
         jobs = {}
         offset = nil
-        scheduled_until = 0
+        start_offset = from
+        scheduled_until = starts or 0
     end
 
     local function enqueue(starts, ends, item)
@@ -537,12 +594,13 @@ local function Lane(lens)
 
         jobs[#jobs+1] = {
             co = co;
+            ctx = ctx;
             name = item.name;
         }
     end
 
-    local function schedule(other)
-        local playlist = Config.get_playlist_at(now)
+    local function schedule(other, theme)
+        local playlist = Config.get_playlist_at(now, theme)
         if #playlist == 0 then
             return
         end
@@ -551,7 +609,7 @@ local function Lane(lens)
         local first = offset == nil
         if first then
             -- the bottom lens starts half a playlist away from the top
-            offset = lens == "bottom" and math.floor(#playlist / 2) or 0
+            offset = (start_offset or 0) + (lens == "bottom" and math.floor(#playlist / 2) or 0)
         end
 
         -- next photo, skipping whatever the other lens has
@@ -581,9 +639,9 @@ local function Lane(lens)
         scheduled_until = ends
     end
 
-    function lane.tick(other)
+    function lane.tick(other, theme)
         if now + settings.PRELOAD_TIME > scheduled_until then
-            schedule(other)
+            schedule(other, theme)
         end
 
         -- oldest first, so a new photo is drawn on top of the one it replaces
@@ -605,9 +663,29 @@ local function Lane(lens)
     return lane
 end
 
+-- Green means go: every run of the lights starts the next theme. Returns the
+-- theme for this moment (nil = all photos), and when its first photo should
+-- start if the lenses are dark right now.
+local function current_theme()
+    local themes = Config.get_themes()
+    local every, total = signal_times()
+    if #themes == 0 or not every then
+        return nil
+    end
+    local run = math.floor((now - FADE) / every)
+    local theme = themes[run % #themes + 1]
+    local dark_from, dark_to = run * every + FADE, run * every + total - FADE
+    if now < dark_to then
+        -- in place and done with its own transition just before the reveal
+        return theme, math.max(dark_from, dark_to - (Config.get_align().switch_time or 0) - 0.3)
+    end
+    return theme, nil
+end
+
 local Player = (function()
     local all, top, bottom = Lane(nil), Lane "top", Lane "bottom"
     local separate = nil
+    local theme = nil
 
     local function tick()
         local want = is_split() and Config.get_align().lens_mode == "different"
@@ -618,11 +696,25 @@ local Player = (function()
             separate = want
         end
 
+        local next_theme, starts = current_theme()
+        if next_theme ~= theme then
+            print("theme: " .. (next_theme or "all photos"))
+            theme = next_theme
+            if starts then
+                -- the lights hide this. Begin somewhere else in the theme
+                -- each time, so long themes get to show all their photos.
+                local from = math.random(0, 9999)
+                all.reset(starts, from)
+                top.reset(starts, from)
+                bottom.reset(starts, from)
+            end
+        end
+
         if separate then
-            top.tick(bottom)
-            bottom.tick(top)
+            top.tick(bottom, theme)
+            bottom.tick(top, theme)
         else
-            all.tick(nil)
+            all.tick(nil, theme)
         end
 
         if not content_on_screen then

@@ -1,6 +1,8 @@
 {
   "name": "Player",
-  "permissions": {"gpio": "Access GPIO"},
+  "permissions": {
+    "gpio": "Access GPIO"
+  },
   "expand_schedules": true,
   "options": [
     {
@@ -314,6 +316,14 @@
       "hint": "Flashes a strip switched by GPIO18 (pin 12) with the yellow light"
     },
     {
+      "title": "Theme order",
+      "name": "theme_order",
+      "type": "string",
+      "ui_width": 12,
+      "default": "",
+      "hint": "Green means go: each run of the lights starts the next theme. Separate names with commas. Themes with fewer than 4 photos are skipped. Empty = always show all photos"
+    },
+    {
       "title": "What to display",
       "type": "section"
     },
@@ -325,7 +335,7 @@
       "items": [
         {
           "title": "Asset",
-          "ui_width": 6,
+          "ui_width": 5,
           "name": "file",
           "type": "resource",
           "valid": [
@@ -347,9 +357,17 @@
         {
           "title": "Schedule",
           "name": "schedule",
-          "ui_width": 4,
+          "ui_width": 2,
           "type": "schedule",
           "default": "always"
+        },
+        {
+          "title": "Themes",
+          "name": "themes",
+          "type": "string",
+          "ui_width": 3,
+          "default": "",
+          "hint": "Separate names with commas"
         }
       ]
     }

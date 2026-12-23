@@ -10,6 +10,8 @@ The top and bottom lenses each show their own photo, and they change at differen
 
 Every few minutes it remembers what it is. The photos fade out, the top lens glows red, the yellow lens flashes, the bottom lens turns green, and the photos come back.
 
+Green means go: each time the light turns green, a new theme begins. One stretch might be all boats, the next all Burning Man.
+
 ## How it works
 
 - Two portrait-mounted monitors sit behind the housing, one mostly behind the top lens and one mostly behind the bottom lens. A Raspberry Pi 4 running [info-beamer](https://info-beamer.com) drives both.
@@ -26,8 +28,16 @@ This is a modified copy of [info-beamer package-hd-player](https://github.com/in
 - Shows a different photo from the same playlist in each lens (or the same one), and each lens can change at its own pace
 - Crossfade, soft wipe or circle transition, without dipping to black
 - Traffic light effect: red, a flashing yellow lens, then green
+- Themes: each run of the lights starts the next one
 - Ruler pattern for alignment
 - Images only
+
+### Themes
+
+1. Next to each photo in the playlist, type the themes it belongs to in **Themes**, separated by commas. A photo can be in several.
+2. List the themes in **Theme order**, separated by commas. They play in that order and then start over.
+
+The switch happens while the lenses are dark, so it is never visible. Each theme starts at a random place, so long themes get to show different photos each time. Themes with fewer than 4 photos are skipped, and photos without a theme from the list are not shown. Leave **Theme order** empty to show everything.
 
 Needs a dual display layout (stacked) on a Pi 4. If the outputs are mirrored, photos are centered as in the original player.
 
