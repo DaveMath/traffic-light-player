@@ -90,59 +90,82 @@
       "type": "section"
     },
     {
-      "title": "Portrait photos: move outward (px)",
-      "name": "portrait_shift",
+      "title": "Top lens: first visible row",
+      "name": "top_from",
       "type": "integer",
       "ui_width": 3,
       "default": 0,
-      "hint": "Top lens moves up, bottom lens moves down"
+      "hint": "Read it off the ruler pattern"
     },
     {
-      "title": "Portrait photos: size (%)",
-      "name": "portrait_size",
+      "title": "Top lens: last visible row",
+      "name": "top_to",
       "type": "integer",
       "ui_width": 3,
-      "default": 100,
-      "hint": "100 = fit the whole screen"
+      "default": 860,
+      "hint": "Read it off the ruler pattern"
     },
     {
-      "title": "Other photos: move outward (px)",
-      "name": "landscape_shift",
+      "title": "Bottom lens: first visible row",
+      "name": "bottom_from",
       "type": "integer",
       "ui_width": 3,
-      "default": 0,
-      "hint": "Top lens moves up, bottom lens moves down"
+      "default": 355,
+      "hint": "Read it off the ruler pattern"
     },
     {
-      "title": "Other photos: size (%)",
-      "name": "landscape_size",
+      "title": "Bottom lens: last visible row",
+      "name": "bottom_to",
       "type": "integer",
       "ui_width": 3,
-      "default": 100,
-      "hint": "100 = fit the whole screen"
+      "default": 1280,
+      "hint": "Read it off the ruler pattern"
     },
     {
-      "title": "Top lens: extra up/down (px)",
-      "name": "top_trim",
-      "type": "integer",
+      "title": "Photo fit",
+      "name": "fit",
+      "type": "select",
       "ui_width": 3,
-      "default": 0,
-      "hint": "Positive = down"
+      "default": "fill",
+      "options": [
+        [
+          "fill",
+          "Fill the lens (crops)"
+        ],
+        [
+          "whole",
+          "Show the whole photo"
+        ]
+      ]
     },
     {
-      "title": "Bottom lens: extra up/down (px)",
-      "name": "bottom_trim",
-      "type": "integer",
+      "title": "Monitor shape",
+      "name": "monitor_aspect",
+      "type": "select",
       "ui_width": 3,
-      "default": 0,
-      "hint": "Positive = down"
+      "default": 1.6,
+      "hint": "Real shape of the panel, so photos are not stretched",
+      "options": [
+        [
+          1.25,
+          "5:4"
+        ],
+        [
+          1.6,
+          "16:10"
+        ],
+        [
+          1.7778,
+          "16:9"
+        ]
+      ]
     },
     {
       "title": "Top lens is",
       "name": "top_display",
       "type": "select",
       "ui_width": 3,
-      "default": 1,
+      "default": 2,
       "options": [
         [
           1,
@@ -161,6 +184,14 @@
       "ui_width": 3,
       "default": false,
       "hint": "Show a ruler instead of photos"
+    },
+    {
+      "title": "Test speed (seconds per photo)",
+      "name": "test_seconds",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 0,
+      "hint": "0 = use the play time of each photo"
     },
     {
       "title": "What to display",

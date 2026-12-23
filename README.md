@@ -2,7 +2,8 @@
 
 Modified copy of [info-beamer package-hd-player](https://github.com/info-beamer/package-hd-player) (see COPYRIGHT) for two displays behind a traffic light housing.
 
-- Separate outward shift and size for portrait and other photos
+- Fills only the rows visible through each lens, cropping instead of stretching
+- Corrects for a panel whose shape differs from its video mode
 - Ruler pattern for alignment
 - Images only
 

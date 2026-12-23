@@ -125,6 +125,9 @@ local Config = (function()
             if item.duration > 0 then
                 local format = item.file.metadata and item.file.metadata.format
                 local duration = item.duration
+                if (config.test_seconds or 0) > 0 then
+                    duration = config.test_seconds
+                end
                 playlist[#playlist+1] = {
                     duration = duration,
                     format = format,
@@ -198,30 +201,34 @@ local function each_display(fn)
     end
 end
 
+-- Fits the photo into the rows of the display that are visible through the
+-- lens. Works in physical units, so a panel running a video mode of a
+-- different shape does not stretch the photo.
 local function draw_photo(res, alpha)
     local iw, ih = res:size()
     local a = Config.get_align()
-    local kind = ih > iw and "portrait" or "landscape"
-    local shift = a[kind .. "_shift"] or 0
-    local size = (a[kind .. "_size"] or 100) / 100
     each_display(function(w, h, role)
-        local dy = 0
-        if role == "top" then
-            dy = -shift + (a.top_trim or 0)
-        elseif role == "bottom" then
-            dy = shift + (a.bottom_trim or 0)
+        local y1, y2 = 0, h
+        if role ~= "single" then
+            y1 = math.max(0, a[role .. "_from"] or 0)
+            y2 = math.min(h, a[role .. "_to"] or h)
         end
-        local scale = math.min(w / iw, h / ih) * size
-        local pw, ph = iw * scale, ih * scale
-        local x1, y1 = (w - pw) / 2, (h - ph) / 2 + dy
-        -- crop to this display, so nothing spills onto the other one
-        local cx1, cy1 = math.max(0, x1), math.max(0, y1)
-        local cx2, cy2 = math.min(w, x1 + pw), math.min(h, y1 + ph)
-        if cx2 > cx1 and cy2 > cy1 then
-            res:draw(cx1, cy1, cx2, cy2, alpha,
-                (cx1 - x1) / pw, (cy1 - y1) / ph,
-                (cx2 - x1) / pw, (cy2 - y1) / ph)
+        if y2 <= y1 then
+            return
         end
+        -- physical height of a pixel, relative to its width
+        local aspect = a.monitor_aspect or math.max(w, h) / math.min(w, h)
+        local px = h > w and aspect * w / h or w / (aspect * h)
+        local aw, ah = w, (y2 - y1) * px
+        local fit = a.fit == "whole" and math.min or math.max
+        local scale = fit(aw / iw, ah / ih)
+        local pw, ph = iw * scale, ih * scale / px
+        local x0, y0 = (w - pw) / 2, (y1 + y2 - ph) / 2
+        local cx1, cy1 = math.max(0, x0), math.max(y1, y0)
+        local cx2, cy2 = math.min(w, x0 + pw), math.min(y2, y0 + ph)
+        res:draw(cx1, cy1, cx2, cy2, alpha,
+            (cx1 - x0) / pw, (cy1 - y0) / ph,
+            (cx2 - x0) / pw, (cy2 - y0) / ph)
     end)
 end
 
