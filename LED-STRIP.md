@@ -70,6 +70,7 @@ import time
 PIN = 18      # GPIO18, physical pin 12
 FADE = 0.6    # same as FADE in node.lua
 FLASH = 0.9   # same as FLASH in node.lua
+BLINKS = 3    # same as BLINKS in node.lua
 GPIO = "/sys/class/gpio"
 PIN_DIR = "%s/gpio%d" % (GPIO, PIN)
 
@@ -101,13 +102,32 @@ def load_config():
         return json.load(f)
 
 
+def flash(t, count):
+    return 0 < t < count * FLASH and t % FLASH < FLASH * 0.6
+
+
 def yellow_is_on(now, c):
-    every = c.get("signal_every", 5) * 60
-    if every <= 0 or c.get("ruler") or not c.get("led_strip"):
+    if c.get("ruler") or not c.get("led_strip"):
         return False
-    t = now % every - FADE - c.get("signal_red", 5)
-    lit_for = c.get("signal_yellow", 3) * FLASH
-    return 0 < t < lit_for and t % FLASH < FLASH * 0.6
+    every = c.get("signal_every", 5) * 60
+    red, green = c.get("signal_red", 5), c.get("signal_green", 5)
+    flashes = c.get("signal_yellow", 3)
+    lights = red + green + flashes * FLASH
+    total = lights + FADE * 2
+    if every <= 0 or lights <= 0:
+        every = 0
+    if every and now % every <= total:
+        return flash(now % every - FADE - red, flashes)
+    # between runs of the lights it also flashes on its own
+    blink = c.get("yellow_every", 0)
+    if blink <= 0:
+        return False
+    t = now % blink
+    if every:
+        starts = (now - t) % every
+        if starts <= total or starts + BLINKS * FLASH >= every:
+            return False
+    return flash(t, BLINKS)
 
 
 def main():
@@ -193,7 +213,7 @@ To test before the parts arrive, put an ordinary LED in series with a 330 ohm re
 | Strip is dim | The board may not be turning on fully at 3.3V. Try another board from the pack, then a different model. |
 | Pi reboots or drops off Wi-Fi | Move the USB plug to a phone charger, and run a wire from the board's ground to Pi pin 14. |
 | Permission error in the log | Confirm the `permissions` line is in `node.json`. A new permission only takes effect when `service` also changes, so edit a comment in it and push again. |
-| Flashes don't match the screens | `FADE` and `FLASH` must be the same in `service` and `node.lua`. |
+| Flashes don't match the screens | `FADE`, `FLASH` and `BLINKS` must be the same in `service` and `node.lua`. |
 
 ## Limits
 

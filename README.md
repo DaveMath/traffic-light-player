@@ -28,6 +28,7 @@ This is a modified copy of [info-beamer package-hd-player](https://github.com/in
 - Shows a different photo from the same playlist in each lens (or the same one), and each lens can change at its own pace
 - Crossfade, soft wipe or circle transition, without dipping to black
 - Traffic light effect: red, a flashing yellow lens, then green
+- The yellow lens can also flash on its own while the photos play
 - Themes: each run of the lights starts the next one
 - Ruler pattern for alignment
 - Images only

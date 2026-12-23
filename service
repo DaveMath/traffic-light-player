@@ -8,6 +8,7 @@ import time
 PIN = 18      # GPIO18, physical pin 12
 FADE = 0.6    # same as FADE in node.lua
 FLASH = 0.9   # same as FLASH in node.lua
+BLINKS = 3    # same as BLINKS in node.lua
 GPIO = "/sys/class/gpio"
 PIN_DIR = "%s/gpio%d" % (GPIO, PIN)
 
@@ -39,13 +40,32 @@ def load_config():
         return json.load(f)
 
 
+def flash(t, count):
+    return 0 < t < count * FLASH and t % FLASH < FLASH * 0.6
+
+
 def yellow_is_on(now, c):
-    every = c.get("signal_every", 5) * 60
-    if every <= 0 or c.get("ruler") or not c.get("led_strip"):
+    if c.get("ruler") or not c.get("led_strip"):
         return False
-    t = now % every - FADE - c.get("signal_red", 5)
-    lit_for = c.get("signal_yellow", 3) * FLASH
-    return 0 < t < lit_for and t % FLASH < FLASH * 0.6
+    every = c.get("signal_every", 5) * 60
+    red, green = c.get("signal_red", 5), c.get("signal_green", 5)
+    flashes = c.get("signal_yellow", 3)
+    lights = red + green + flashes * FLASH
+    total = lights + FADE * 2
+    if every <= 0 or lights <= 0:
+        every = 0
+    if every and now % every <= total:
+        return flash(now % every - FADE - red, flashes)
+    # between runs of the lights it also flashes on its own
+    blink = c.get("yellow_every", 0)
+    if blink <= 0:
+        return False
+    t = now % blink
+    if every:
+        starts = (now - t) % every
+        if starts <= total or starts + BLINKS * FLASH >= every:
+            return False
+    return flash(t, BLINKS)
 
 
 def main():

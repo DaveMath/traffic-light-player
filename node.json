@@ -308,6 +308,14 @@
       "hint": "Lights the middle lens from the parts of both screens behind it. 0 = none"
     },
     {
+      "title": "Yellow flashes on its own every (seconds)",
+      "name": "yellow_every",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 0,
+      "hint": "3 flashes over the photos, between runs of the lights. 0 = never"
+    },
+    {
       "title": "LED strip behind the yellow lens",
       "name": "led_strip",
       "type": "boolean",

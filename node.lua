@@ -318,6 +318,7 @@ local function lit(t, t1, t2, fade)
 end
 
 local FLASH, FADE = 0.9, 0.6
+local BLINKS = 3 -- flashes in a row when the yellow lens flashes on its own
 
 -- Seconds between two runs of the lights and how long one takes, or nil if
 -- the lights are off. A run starts whenever the clock is a multiple of every.
@@ -338,25 +339,41 @@ end
 -- flashes, then green in the bottom lens. The yellow lens is lit with white,
 -- since the lens itself is yellow. The photos keep running underneath.
 local function draw_signal()
-    local every, total = signal_times()
-    if not every then
+    if not is_split() then
         return
     end
     local a = Config.get_align()
+    local every, total = signal_times()
     local red, green = a.signal_red or 5, a.signal_green or 5
     local flashes = a.signal_yellow or 3
+    local go = red + flashes * FLASH -- when green starts
 
-    local t = now % every
-    if t > total then
-        return
+    local function flash(t, count)
+        if t > 0 and t < count * FLASH then
+            return lit(t % FLASH, 0, FLASH * 0.6, 0.08)
+        end
+        return 0
     end
 
-    local dark = lit(t, 0, total, FADE)
-    local on = t - FADE
-    local yellow = 0
-    local go = red + flashes * FLASH -- when green starts
-    if on > red and on < go then
-        yellow = lit((on - red) % FLASH, 0, FLASH * 0.6, 0.08)
+    local dark, on, yellow = 0, -1, 0
+    if every and now % every <= total then
+        local t = now % every
+        dark = lit(t, 0, total, FADE)
+        on = t - FADE
+        yellow = flash(on - red, flashes)
+    else
+        -- between runs the yellow lens also flashes on its own, over the photos
+        local blink = a.yellow_every or 0
+        local t = blink > 0 and now % blink or 0
+        local starts = now - t
+        if blink > 0 and not (every and (
+            starts % every <= total or starts % every + BLINKS * FLASH >= every
+        )) then
+            yellow = flash(t, BLINKS)
+        end
+    end
+    if dark <= 0 and yellow <= 0 then
+        return
     end
 
     local function lamp(x1, y1, x2, y2, r, g, b, level, flat)
@@ -368,7 +385,9 @@ local function draw_signal()
     end
 
     each_display(function(w, h, role)
-        black:draw(0, 0, w, h, dark)
+        if dark > 0 then
+            black:draw(0, 0, w, h, dark)
+        end
         local y1 = math.max(0, a[role .. "_from"] or 0)
         local y2 = math.min(h, a[role .. "_to"] or h)
         if role == "top" then
