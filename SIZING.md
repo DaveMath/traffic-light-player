@@ -74,7 +74,7 @@ After resizing the short side to about 1200 pixels, the same slideshow ran witho
 
 ## What changed from the stock player
 
-Based on [package-hd-player](https://github.com/info-beamer/package-hd-player).
+Based on [HD Player](https://github.com/info-beamer/package-hd-player), an open source info-beamer package by Florian Wesch. info-beamer itself is not changed.
 
 - Separate visible area for each lens, with cropping per display
 - Fill or fit, corrected for the real shape of the panel
@@ -84,7 +84,8 @@ Based on [package-hd-player](https://github.com/info-beamer/package-hd-player).
 - Crossfade, soft wipe and circle transitions
 - Photos start loading up to 8 seconds early, and the current photo stays up until the next one has fully covered it, so a slow load never shows black
 - Test speed setting, to run through a playlist quickly
-- Removed: video playback, audio, progress bar, and sync across devices
+- Videos play one at a time, without sound, cropped to the lens like the photos
+- Removed: audio, progress bar, and sync across devices
 
 ## The traffic light
 

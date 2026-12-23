@@ -347,7 +347,8 @@
           "name": "file",
           "type": "resource",
           "valid": [
-            "image"
+            "image",
+            "video"
           ],
           "features": [
             "image4k"

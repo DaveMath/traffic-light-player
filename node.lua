@@ -1,5 +1,5 @@
--- Based on info-beamer package-hd-player, see COPYRIGHT.
--- Changed: see SIZING.md.
+-- Modified version of info-beamer HD Player (package-hd-player) by Florian
+-- Wesch, see COPYRIGHT. Changes: see README.md and SIZING.md.
 gl.setup(NATIVE_WIDTH, NATIVE_HEIGHT)
 
 util.no_globals()
@@ -143,7 +143,7 @@ local Config = (function()
             if item.duration > 0 then
                 local format = item.file.metadata and item.file.metadata.format
                 local duration = item.duration
-                if (config.test_seconds or 0) > 0 then
+                if (config.test_seconds or 0) > 0 and item.file.type ~= "video" then
                     duration = config.test_seconds
                 end
                 local in_theme = {}
@@ -250,6 +250,9 @@ end
 -- lens is "top", "bottom", or nil for every display.
 local function draw_photo(res, alpha, look, lens)
     local iw, ih = res:size()
+    if iw == 0 or ih == 0 then
+        return -- a video that has no frame yet
+    end
     local a = Config.get_align()
     each_display(function(w, h, role)
         if lens and role ~= lens then
@@ -545,6 +548,56 @@ local ImageJob = function(item, ctx, fn)
     return true
 end
 
+-- Plays once and then stays on its last frame until the next item covers it.
+-- Only for H264. Drawn like a photo, so it fits the lens the same way.
+local VideoJob = function(item, ctx, fn)
+    fn.wait_t(ctx.starts - settings.VIDEO_PRELOAD)
+
+    local res = resource.load_video{
+        file = item.asset:copy(),
+        audio = false,
+        looped = false,
+        paused = true,
+    }
+    ctx.res = res
+
+    for now in fn.wait_next_frame do
+        local state, err = res:state()
+        if state == "paused" then
+            break
+        elseif state == "error" then
+            res:dispose()
+            error("preloading failed: " .. tostring(err))
+        end
+    end
+
+    local starts = fn.wait_t(ctx.starts)
+    -- a late start should not cut the end off
+    ctx.ends = math.max(ctx.ends, starts + item.duration)
+    print(">>> VIDEO", res, ctx.starts, ctx.ends)
+    res:start()
+
+    while true do
+        local p = 1
+        if item.switch_time > 0 then
+            p = ease((now - starts) / item.switch_time)
+        end
+        draw_photo(res, p, {x = 0, y = 0, s = 1, mode = 0, p = p}, ctx.lane.lens)
+        if p >= 1 then
+            ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
+        end
+        content_on_screen = true
+        if is_done(ctx, now) then
+            break
+        end
+        fn.wait_next_frame()
+    end
+
+    print("<<< VIDEO", res, ctx.starts, ctx.ends)
+    res:dispose()
+
+    return true
+end
 
 -- A lane plays the playlist in one lens, or in all of them if lens is nil.
 -- Each lane has its own position, timing and transitions.
@@ -560,6 +613,16 @@ local function Lane(lens)
     function lane.uses(name)
         for _, job in ipairs(jobs) do
             if job.name == name then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- is a video playing or loading in this lane?
+    function lane.has_video()
+        for _, job in ipairs(jobs) do
+            if job.is_video then
                 return true
             end
         end
@@ -582,7 +645,7 @@ local function Lane(lens)
 
     local function enqueue(starts, ends, item)
         printf('%s: enqueueing from %.4f to %.4f', lens or "all", starts, ends)
-        local co = coroutine.create(ImageJob)
+        local co = coroutine.create(item.type == "video" and VideoJob or ImageJob)
 
         seq = seq + 1
         local ctx = {
@@ -615,6 +678,7 @@ local function Lane(lens)
             co = co;
             ctx = ctx;
             name = item.name;
+            is_video = item.type == "video";
         }
     end
 
@@ -631,18 +695,20 @@ local function Lane(lens)
             offset = (start_offset or 0) + (lens == "bottom" and math.floor(#playlist / 2) or 0)
         end
 
-        -- next photo, skipping whatever the other lens has
+        -- next photo, skipping whatever the other lens has. Only one video at
+        -- a time, in both lenses together, to go easy on the Pi.
+        local no_video = lane.has_video() or (other and other.has_video())
         local item
         for _ = 1, #playlist do
             offset = offset % #playlist + 1
             item = playlist[offset]
-            if not (other and other.uses(item.name)) then
+            if not (other and other.uses(item.name)) and not (no_video and item.type == "video") then
                 break
             end
         end
 
         local duration = item.duration
-        if lens == "bottom" and align.timing ~= "together" then
+        if lens == "bottom" and align.timing ~= "together" and item.type ~= "video" then
             if align.timing ~= "alternate" then
                 duration = duration * math.max(10, align.bottom_pace or 140) / 100
             end

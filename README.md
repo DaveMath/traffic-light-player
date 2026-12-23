@@ -21,9 +21,11 @@ Green means go: each time the light turns green, a new theme begins. One stretch
 
 ## The code
 
-This is a custom program that runs on [info-beamer](https://info-beamer.com), the software that plays content on the Raspberry Pi. info-beamer itself is not modified or included here.
+This is a modified version of [HD Player](https://github.com/info-beamer/package-hd-player), an open source package for [info-beamer](https://info-beamer.com) by Florian Wesch.
 
-The lens fitting, the separate photo and pace for each lens, the transitions, the red, yellow and green lights, the themes and the LED strip control were written for this piece. The starting point was info-beamer's open source [HD player](https://github.com/info-beamer/package-hd-player) by Florian Wesch, and parts of its code are still in use under its license (see [COPYRIGHT](COPYRIGHT)).
+The package, which decides what is drawn on the screens, is the only thing changed here. info-beamer itself is not: the software on the Raspberry Pi, the uploader and the web portal are all used as they come.
+
+HD Player's code is still part of this version, under its original license (see [COPYRIGHT](COPYRIGHT)). What this version changes or adds:
 
 - Fills only the rows visible through each lens, cropping instead of stretching
 - Corrects for a panel whose shape differs from its video mode
@@ -33,7 +35,7 @@ The lens fitting, the separate photo and pace for each lens, the transitions, th
 - The yellow lens can also flash on its own while the photos play
 - Themes: each run of the lights starts the next one
 - Ruler pattern for alignment
-- Images only
+- Photos and short H.264 videos, without sound. Only one video plays at a time. Set its play time to the length of the clip
 
 ### Themes
 

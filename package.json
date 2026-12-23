@@ -1,7 +1,7 @@
 {
   "name": "Traffic Light Photo Player",
   "author": "Florian Wesch <fw@info-beamer.com>",
-  "desc": "Photo player for two lenses, with separate position and photo per lens",
+  "desc": "Photo and video player for two lenses. Modified version of info-beamer's HD Player",
   "platforms": [
     "pi/v6",
     "pi/v7",

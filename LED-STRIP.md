@@ -53,7 +53,7 @@ Never power the strip from pin 12 itself. The pin only carries the signal.
 
 ## Code
 
-This is already in the [traffic-light-player](https://github.com/DaveMath/traffic-light-player) repo. It is one new file and two edits, shown here for reference.
+This is already in this repo. It is one new file and two edits, shown here for reference.
 
 ### 1. New file: `service`
 
@@ -190,7 +190,7 @@ info-beamer's [SDK](https://github.com/info-beamer/package-sdk) has a GPIO helpe
 
 ## Install
 
-1. The code is already in the repo. If you change it, commit and push from `~/Pictures/info-beamer-tuning/traffic-light-player`.
+1. The code is already in the repo. If you change it, commit and push the change.
 2. Open the [player package](https://info-beamer.com/package/52805) and click **Check and update to latest release**.
 3. Open the [setup](https://info-beamer.com/setup/284207), turn on **LED strip behind the yellow lens**, and click **Save and apply setup**.
 4. Give the Pi a minute or so to sync.
