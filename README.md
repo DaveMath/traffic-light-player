@@ -13,3 +13,5 @@ Modified copy of [info-beamer package-hd-player](https://github.com/info-beamer/
 Needs a dual display layout (stacked) on a Pi 4. If the outputs are mirrored, photos are centered as in the original player.
 
 How to measure your own mask and set it up: [SIZING.md](SIZING.md)
+
+Optional LED strip behind the yellow lens, switched by GPIO18: [LED-STRIP.md](LED-STRIP.md)

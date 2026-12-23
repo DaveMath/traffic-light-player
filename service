@@ -1,0 +1,76 @@
+#!/usr/bin/python2.7
+# Flashes an LED strip on GPIO18 in step with the yellow light in node.lua.
+# Needs "permissions": {"gpio": "Access GPIO"} in node.json.
+import json
+import os
+import time
+
+PIN = 18      # GPIO18, physical pin 12
+FADE = 0.6    # same as FADE in node.lua
+FLASH = 0.9   # same as FLASH in node.lua
+GPIO = "/sys/class/gpio"
+PIN_DIR = "%s/gpio%d" % (GPIO, PIN)
+
+
+def write(path, value):
+    with open(path, "w") as f:
+        f.write(value)
+
+
+def setup_pin():
+    if not os.path.exists(PIN_DIR):
+        write(GPIO + "/export", str(PIN))
+    # The system needs a moment to grant access to a new pin
+    for _ in range(20):
+        try:
+            write(PIN_DIR + "/active_low", "0")
+            break
+        except (IOError, OSError):
+            time.sleep(0.1)
+    write(PIN_DIR + "/direction", "low")    # output, starting off
+
+
+def set_pin(on):
+    write(PIN_DIR + "/value", "1" if on else "0")
+
+
+def load_config():
+    with open("config.json") as f:
+        return json.load(f)
+
+
+def yellow_is_on(now, c):
+    every = c.get("signal_every", 5) * 60
+    if every <= 0 or c.get("ruler") or not c.get("led_strip"):
+        return False
+    t = now % every - FADE - c.get("signal_red", 5)
+    lit_for = c.get("signal_yellow", 3) * FLASH
+    return 0 < t < lit_for and t % FLASH < FLASH * 0.6
+
+
+def main():
+    config, next_load = {}, 0
+    ready = last = False
+    if os.path.exists(PIN_DIR):     # left over from an earlier run
+        setup_pin()
+        ready = True
+    while True:
+        now = time.time()
+        if abs(next_load - now) > 5 or now >= next_load:
+            try:
+                config = load_config()
+            except (IOError, OSError, ValueError):
+                pass                # being replaced, try again shortly
+            next_load = now + 2
+        if config.get("led_strip") and not ready:
+            setup_pin()
+            ready = True
+        on = yellow_is_on(now, config)
+        if on != last:
+            set_pin(on)
+            last = on
+        time.sleep(0.02 if config.get("led_strip") else 1)
+
+
+if __name__ == "__main__":
+    main()

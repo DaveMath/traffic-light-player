@@ -1,5 +1,6 @@
 {
   "name": "Player",
+  "permissions": {"gpio": "Access GPIO"},
   "expand_schedules": true,
   "options": [
     {
@@ -303,6 +304,14 @@
       "ui_width": 3,
       "default": 3,
       "hint": "Lights the middle lens from the parts of both screens behind it. 0 = none"
+    },
+    {
+      "title": "LED strip behind the yellow lens",
+      "name": "led_strip",
+      "type": "boolean",
+      "ui_width": 3,
+      "default": false,
+      "hint": "Flashes a strip switched by GPIO18 (pin 12) with the yellow light"
     },
     {
       "title": "What to display",
