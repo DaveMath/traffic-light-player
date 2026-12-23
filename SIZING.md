@@ -86,6 +86,10 @@ Based on [package-hd-player](https://github.com/info-beamer/package-hd-player).
 - Test speed setting, to run through a playlist quickly
 - Removed: video playback, audio, progress bar, and sync across devices
 
+## The traffic light
+
+Every few minutes the housing acts like a traffic light: red in the top lens, green in the bottom lens, then the yellow lens flashes. There is no monitor behind the center of the yellow lens, but the bottom of the top monitor and the top of the bottom monitor both reach behind it. Lighting only those hidden rows makes the yellow lens glow.
+
 ## Notes from debugging
 
 - **Mirrored outputs still work.** If the displays are mirrored, the player shows one centered photo instead of shifting it.

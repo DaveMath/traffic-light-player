@@ -253,6 +253,85 @@ local function draw_photo(res, alpha, look, lens)
     end)
 end
 
+-- A lit traffic light lens: bright center, darker rim, fine prism pattern
+local lamp_shader = resource.create_shader[[
+    uniform sampler2D Texture;
+    varying vec2 TexCoord;
+    uniform vec4 Color;
+    uniform vec3 lamp;
+    uniform float level, flat_light;
+    void main() {
+        vec2 c = (TexCoord - vec2(0.5, 0.5)) * 2.0;
+        float d = dot(c, c);
+        float glow = 1.0 - 0.45 * clamp(d, 0.0, 1.0);
+        vec2 cell = abs(fract(TexCoord * 24.0) - vec2(0.5, 0.5));
+        float prism = 1.0 - 0.35 * smoothstep(0.34, 0.5, max(cell.x, cell.y));
+        float hot = 0.35 * (1.0 - smoothstep(0.0, 0.5, d));
+        vec3 lens = lamp * glow * prism + vec3(hot, hot, hot) * prism;
+        vec3 rgb = mix(clamp(lens, 0.0, 1.0), lamp, flat_light);
+        gl_FragColor = vec4(rgb * level, 1.0) * Color.a;
+    }
+]]
+
+-- How far on something is that lights up from t1 to t2
+local function lit(t, t1, t2, fade)
+    if t < t1 or t > t2 then
+        return 0
+    end
+    return ease(math.min(1, (t - t1) / fade, (t2 - t) / fade))
+end
+
+-- Every few minutes: red in the top lens, green in the bottom lens, then
+-- the yellow lens in the middle flashes. The photos keep running underneath.
+local function draw_signal()
+    local a = Config.get_align()
+    local every = (a.signal_every or 0) * 60
+    if every <= 0 or not is_split() then
+        return
+    end
+    local red, green = a.signal_red or 5, a.signal_green or 5
+    local flashes = a.signal_yellow or 3
+    local FLASH, FADE = 0.9, 0.6
+    local total = red + green + flashes * FLASH
+    if total <= 0 then
+        return
+    end
+    total = total + FADE * 2
+
+    local t = now % every
+    if t > total then
+        return
+    end
+
+    local dark = lit(t, 0, total, FADE)
+    local on = t - FADE
+    local yellow = 0
+    if on > red + green and on < red + green + flashes * FLASH then
+        yellow = lit((on - red - green) % FLASH, 0, FLASH * 0.6, 0.08)
+    end
+
+    local function lamp(x1, y1, x2, y2, r, g, b, level, flat)
+        if level > 0 then
+            lamp_shader:use{lamp = {r, g, b}, level = level, flat_light = flat}
+            white:draw(x1, y1, x2, y2)
+            lamp_shader:deactivate()
+        end
+    end
+
+    each_display(function(w, h, role)
+        black:draw(0, 0, w, h, dark)
+        local y1 = math.max(0, a[role .. "_from"] or 0)
+        local y2 = math.min(h, a[role .. "_to"] or h)
+        if role == "top" then
+            lamp(0, y1, w, y2, 1, 0.05, 0.02, lit(on, 0, red, 0.15), 0)
+            lamp(0, y2 + 15, w, h, 1, 0.85, 0.35, yellow, 1)
+        else
+            lamp(0, y1, w, y2, 0.0, 0.95, 0.45, lit(on, red, red + green, 0.15), 0)
+            lamp(0, 0, w, y1 - 15, 1, 0.85, 0.35, yellow, 1)
+        end
+    end)
+end
+
 local function draw_ruler()
     each_display(function(w, h, role)
         white:draw(0, 0, w, 6)
@@ -569,5 +648,6 @@ function node.render()
         draw_ruler()
     else
         Player.tick()
+        draw_signal()
     end
 end

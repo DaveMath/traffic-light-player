@@ -269,6 +269,42 @@
       "hint": "0 = use the play time of each photo"
     },
     {
+      "title": "Traffic light",
+      "type": "section"
+    },
+    {
+      "title": "Run the lights every (minutes)",
+      "name": "signal_every",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 5,
+      "hint": "Red, then green, then a flashing yellow. 0 = never"
+    },
+    {
+      "title": "Red time (seconds)",
+      "name": "signal_red",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 5,
+      "hint": "0 = skip red"
+    },
+    {
+      "title": "Green time (seconds)",
+      "name": "signal_green",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 5,
+      "hint": "0 = skip green"
+    },
+    {
+      "title": "Yellow flashes",
+      "name": "signal_yellow",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 3,
+      "hint": "Lights the middle lens from the parts of both screens behind it. 0 = none"
+    },
+    {
       "title": "What to display",
       "type": "section"
     },
