@@ -36,12 +36,12 @@ Read the first and last row you can see through each lens and enter them:
 
 | Setting | Our value |
 | --- | --- |
-| Top lens: first visible row | 60 |
+| Top lens: first visible row | 0 |
 | Top lens: last visible row | 980 |
 | Bottom lens: first visible row | 355 |
 | Bottom lens: last visible row | 1280 |
 
-**Measure from where people will stand.** The monitors sit behind the housing, so the visible rows change with your viewing height. We first measured with a camera placed low, which gave 0 to 860 for the top lens. At normal viewing height that left a black band at the bottom, and we had to lower the window by about 1.5 inches.
+**Measure from where people will stand.** The monitors sit behind the housing, so the visible rows change with your viewing height. We first measured with a camera placed low, which gave 0 to 860 for the top lens. At normal viewing height that left a black band at the bottom, and we had to extend it down by about 1.5 inches. Moving the whole window down instead left a black band at the top, so the top lens now uses rows 0 to 980. If in doubt, make the window too big: the housing hides the rest.
 
 To convert inches to rows: a 19 inch 16:10 panel is about 16 inches along its long side, so 1280 rows is about 80 rows per inch.
 

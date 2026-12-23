@@ -12,9 +12,11 @@
 | Damaged photos or videos | Detected and downloaded again | [Operating system](https://info-beamer.com/best-raspberry-pi-digital-signage-operating-system) |
 | Player hangs | A hardware watchdog restarts the Pi | [Creating a reliable operating system](https://info-beamer.com/blog/building-a-reliable-raspberry-pi-distribution) |
 
+Checked over SSH on this Pi (release 16): the system runs from a read-only image, there is no swap, and logs and temporary files are in RAM. Only the content partition can be written, and changes to it are collected for up to 10 minutes before they go to the card.
+
 So the usual Raspberry Pi steps (moving logs to RAM, turning off swap, a read-only overlay) are not needed here. No such changes were made on this Pi.
 
-One exception: give the Pi a few minutes after assigning new content before cutting its power. A download that is interrupted has to start again.
+One exception: wait about 10 minutes after assigning new content before cutting the power. Otherwise some of it may have to be downloaded again.
 
 ## What this package does
 
@@ -29,6 +31,7 @@ The clock comes from the network. After a power cut without internet, the lights
 Trouble can still come from here:
 
 - **Power supply.** Use the official 5.1 V, 3 A supply. info-beamer flagged this Pi for repeated unexpected reboots, and lists an unreliable power source as a likely reason.
+- **Files that are too big.** If the player is stuck for 15 seconds, the watchdog restarts the Pi, which looks just like a power problem. Full-size 3400x2300 scans are the likely cause of the early restarts here. Convert everything first, see [VIDEOS.md](VIDEOS.md).
 - **Wi-Fi.** The Pi dropped off Wi-Fi several times and did not always come back until it was restarted. The light keeps playing what it has, but gets no changes. A network cable avoids this.
 - **SD card.** Use a good one from a known brand. A replacement only needs info-beamer's install files, and the content downloads again.
 
@@ -40,6 +43,8 @@ Turn on SSH in the device's **Edit configuration**, under **Advanced/Development
 ssh root@ADDRESS-OF-THE-PI
 logread        # everything still in memory
 logread -f     # follow live
+logread | grep -E "theme:|VIDEO|CANNOT|failed"   # what the player did
+vcgencmd get_throttled   # 0x0 = no low voltage since the last start
 ```
 
 Copy anything worth keeping before restarting the Pi, because the restart clears it.

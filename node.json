@@ -126,7 +126,7 @@
       "name": "top_from",
       "type": "integer",
       "ui_width": 3,
-      "default": 60,
+      "default": 0,
       "hint": "Read it off the ruler pattern"
     },
     {
