@@ -46,6 +46,9 @@ The switch happens while the lenses are dark, so it is never visible. Each theme
 
 Needs a dual display layout (stacked) on a Pi 4. If the outputs are mirrored, photos are centered as in the original player.
 
-How to measure your own mask and set it up: [SIZING.md](SIZING.md)
+## Guides
 
-Optional LED strip behind the yellow lens, switched by GPIO18: [LED-STRIP.md](LED-STRIP.md)
+- [SIZING.md](SIZING.md): measuring your own mask and setting it up
+- [VIDEOS.md](VIDEOS.md): converting photos and videos, with a script that does a whole folder
+- [RELIABILITY.md](RELIABILITY.md): power cuts, logs, the SD card and SSH
+- [LED-STRIP.md](LED-STRIP.md): an optional LED strip behind the yellow lens, switched by GPIO18
