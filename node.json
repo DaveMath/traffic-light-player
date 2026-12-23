@@ -264,6 +264,14 @@
       "hint": "Show a ruler instead of photos"
     },
     {
+      "title": "All lights on",
+      "name": "lights_test",
+      "type": "boolean",
+      "ui_width": 3,
+      "default": false,
+      "hint": "Keep red, yellow and green on, to check how they look. Turn it off to see photos again"
+    },
+    {
       "title": "Test speed (seconds per photo)",
       "name": "test_seconds",
       "type": "integer",

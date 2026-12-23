@@ -452,6 +452,11 @@ local function draw_signal()
             yellow = flash(t, BLINKS)
         end
     end
+    local red_level = lit(on, 0, red, 0.15)
+    local green_level = lit(on, go, go + green, 0.15)
+    if a.lights_test then
+        dark, yellow, red_level, green_level = 1, 1, 1, 1
+    end
     if dark <= 0 and yellow <= 0 then
         return
     end
@@ -476,10 +481,10 @@ local function draw_signal()
         local round = w / px
         if role == "top" then
             local top = math.min(y1 + round * 0.06, math.max(y1, y2 - round))
-            lamp(0, top, w, top + round, 1, 0.05, 0.02, lit(on, 0, red, 0.15), 0)
+            lamp(0, top, w, top + round, 1, 0.05, 0.02, red_level, 0)
             lamp(0, y2 + 15, w, h, 1, 1, 1, yellow, 1)
         else
-            lamp(0, y2 - round, w, y2, 0.0, 0.95, 0.45, lit(on, go, go + green, 0.15), 0)
+            lamp(0, y2 - round, w, y2, 0.0, 0.95, 0.45, green_level, 0)
             lamp(0, 0, w, y1 - 15, 1, 1, 1, yellow, 1)
         end
     end)
