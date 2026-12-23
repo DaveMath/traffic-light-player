@@ -349,7 +349,9 @@ local function draw_photo(res, alpha, look, lens)
     end)
 end
 
--- A lit traffic light lens: bright center, darker rim, fine prism pattern
+-- A lit traffic light lens, drawn like the real yellow one: a round dome with
+-- rows of small beads that curve and get narrower toward a deep colored rim.
+-- With flat_light it fills the whole area evenly instead.
 local lamp_shader = resource.create_shader[[
     uniform sampler2D Texture;
     varying vec2 TexCoord;
@@ -358,13 +360,31 @@ local lamp_shader = resource.create_shader[[
     uniform float level, flat_light;
     void main() {
         vec2 c = (TexCoord - vec2(0.5, 0.5)) * 2.0;
-        float d = dot(c, c);
-        float glow = 1.0 - 0.45 * clamp(d, 0.0, 1.0);
-        vec2 cell = abs(fract(TexCoord * 24.0) - vec2(0.5, 0.5));
-        float prism = 1.0 - 0.35 * smoothstep(0.34, 0.5, max(cell.x, cell.y));
-        float hot = 0.35 * (1.0 - smoothstep(0.0, 0.5, d));
-        vec3 lens = lamp * glow * prism + vec3(hot, hot, hot) * prism;
-        vec3 rgb = mix(clamp(lens, 0.0, 1.0), lamp, flat_light);
+        float d2 = dot(c, c);
+        float d = sqrt(d2);
+        // position on the dome, as angles, so the pattern wraps around it
+        float z = sqrt(max(1.45 - d2, 0.05));
+        vec2 dome = vec2(atan(c.x, z), atan(c.y, z));
+        vec2 grid = dome * vec2(13.0, 19.0);
+        vec2 f = fract(grid);
+        float side = (f.x - 0.5) * 2.0;
+        // each bead is brighter at the top and ends in a dark round edge
+        float edge = f.y + 0.32 * side * side;
+        float bead = 1.0 - 0.30 * smoothstep(0.70, 0.95, edge) * (1.0 - smoothstep(1.0, 1.2, edge));
+        bead *= 1.08 - 0.16 * f.y;
+        // grooves between the columns, and columns that differ a little
+        bead *= 1.0 - 0.22 * smoothstep(0.75, 1.0, abs(side));
+        float column = floor(grid.x);
+        bead *= 0.95 + 0.07 * sin(column * 2.4) + 0.05 * side;
+        float glow = 1.08 - 0.30 * d2;
+        float hot = 0.30 * (1.0 - smoothstep(0.0, 0.75, d));
+        vec3 lens = (lamp * glow + vec3(hot, hot, hot)) * bead;
+        // smooth rim outside the beads
+        float rim = smoothstep(0.96, 0.97, d);
+        float groove = smoothstep(0.95, 0.96, d) * (1.0 - rim);
+        lens = mix(lens, lamp * lamp * 0.80, rim) * (1.0 - 0.5 * groove);
+        float inside = 1.0 - smoothstep(0.988, 0.998, d);
+        vec3 rgb = mix(clamp(lens, 0.0, 1.0) * inside, lamp, flat_light);
         gl_FragColor = vec4(rgb * level, 1.0) * Color.a;
     }
 ]]
@@ -450,11 +470,16 @@ local function draw_signal()
         end
         local y1 = math.max(0, a[role .. "_from"] or 0)
         local y2 = math.min(h, a[role .. "_to"] or h)
+        -- a circle as wide as the monitor, in the middle of the lens opening
+        local aspect = a.monitor_aspect or math.max(w, h) / math.min(w, h)
+        local px = h > w and aspect * w / h or w / (aspect * h)
+        local round = w / px
         if role == "top" then
-            lamp(0, y1, w, y2, 1, 0.05, 0.02, lit(on, 0, red, 0.15), 0)
+            local top = math.min(y1 + round * 0.06, math.max(y1, y2 - round))
+            lamp(0, top, w, top + round, 1, 0.05, 0.02, lit(on, 0, red, 0.15), 0)
             lamp(0, y2 + 15, w, h, 1, 1, 1, yellow, 1)
         else
-            lamp(0, y1, w, y2, 0.0, 0.95, 0.45, lit(on, go, go + green, 0.15), 0)
+            lamp(0, y2 - round, w, y2, 0.0, 0.95, 0.45, lit(on, go, go + green, 0.15), 0)
             lamp(0, 0, w, y1 - 15, 1, 1, 1, yellow, 1)
         end
     end)

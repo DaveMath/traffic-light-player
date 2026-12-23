@@ -15,7 +15,7 @@ Green means go: each time the light turns green, a new theme begins. One stretch
 ## How it works
 
 - Two portrait-mounted monitors sit behind the housing, one mostly behind the top lens and one mostly behind the bottom lens. A Raspberry Pi 4 running [info-beamer](https://info-beamer.com) drives both.
-- The red and green lights are drawn on screen, with a grid pattern like a real traffic light lens.
+- The red and green lights are drawn on screen as round domes, with rows of beads like the real yellow lens.
 - The yellow lens is a real colored traffic light lens. The edges of both monitors light it with plain white, and the lens supplies the color.
 - An optional LED strip fills the dark gap between the monitors.
 
