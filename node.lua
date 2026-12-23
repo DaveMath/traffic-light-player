@@ -582,7 +582,8 @@ local VideoJob = function(item, ctx, fn)
         if item.switch_time > 0 then
             p = ease((now - starts) / item.switch_time)
         end
-        draw_photo(res, p, {x = 0, y = 0, s = 1, mode = 0, p = p}, ctx.lane.lens)
+        -- no photo shader here: with it, the Pi shows another photo instead
+        draw_photo(res, p, nil, ctx.lane.lens)
         if p >= 1 then
             ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
         end
