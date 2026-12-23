@@ -161,6 +161,23 @@
       ]
     },
     {
+      "title": "Lenses show",
+      "name": "lens_mode",
+      "type": "select",
+      "ui_width": 3,
+      "default": "different",
+      "options": [
+        [
+          "different",
+          "Different photos"
+        ],
+        [
+          "same",
+          "The same photo"
+        ]
+      ]
+    },
+    {
       "title": "Top lens is",
       "name": "top_display",
       "type": "select",

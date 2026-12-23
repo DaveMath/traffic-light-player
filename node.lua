@@ -204,10 +204,12 @@ end
 -- Fits the photo into the rows of the display that are visible through the
 -- lens. Works in physical units, so a panel running a video mode of a
 -- different shape does not stretch the photo.
-local function draw_photo(res, alpha)
-    local iw, ih = res:size()
+-- bottom_res is optional: the photo for the bottom lens, if it differs.
+local function draw_photo(top_res, alpha, bottom_res)
     local a = Config.get_align()
     each_display(function(w, h, role)
+        local res = role == "bottom" and bottom_res or top_res
+        local iw, ih = res:size()
         local y1, y2 = 0, h
         if role ~= "single" then
             y1 = math.max(0, a[role .. "_from"] or 0)
@@ -307,6 +309,24 @@ local ImageJob = function(item, ctx, fn)
         end
     end
 
+    -- second photo for the bottom lens. If it cannot be loaded, both
+    -- lenses show the first one.
+    local res2
+    if ctx.partner then
+        res2 = resource.load_image(ctx.partner.asset:copy())
+        for now in fn.wait_next_frame do
+            local state, err = res2:state()
+            if state == "loaded" then
+                break
+            elseif state == "error" then
+                print("second photo failed: " .. tostring(err))
+                res2:dispose()
+                res2 = nil
+                break
+            end
+        end
+    end
+
     print "waiting for start"
     local starts = fn.wait_t(ctx.starts)
     local duration = ctx.ends - starts
@@ -346,7 +366,7 @@ local ImageJob = function(item, ctx, fn)
             }
             draw_photo(res, ramp(
                 ctx.starts, ctx.ends, now, item.switch_time
-            ))
+            ), res2)
             shader:deactivate()
             content_on_screen = true
             if now > ctx.ends then
@@ -358,7 +378,7 @@ local ImageJob = function(item, ctx, fn)
         while true do
             draw_photo(res, ramp(
                 ctx.starts, ctx.ends, now, item.switch_time
-            ))
+            ), res2)
             content_on_screen = true
             if now > ctx.ends then
                 break
@@ -369,6 +389,9 @@ local ImageJob = function(item, ctx, fn)
 
     print("<<< IMAGE", res, ctx.starts, ctx.ends)
     res:dispose()
+    if res2 then
+        res2:dispose()
+    end
 
     return true
 end
@@ -377,7 +400,16 @@ end
 local Queue = (function()
     local jobs = {}
 
-    local function enqueue(starts, ends, item)
+    -- The bottom lens runs half a playlist ahead of the top lens, so every
+    -- photo shows up in both, but never at the same time.
+    local function get_partner(playlist, idx)
+        if Config.get_align().lens_mode ~= "different" or #playlist < 2 then
+            return nil
+        end
+        return playlist[(idx - 1 + math.floor(#playlist / 2)) % #playlist + 1]
+    end
+
+    local function enqueue(starts, ends, item, partner)
         printf('enqueueing from %.4f to %.4f (in %.4fs)', starts, ends, starts-now)
         local co = coroutine.create(ImageJob)
 
@@ -389,6 +421,7 @@ local Queue = (function()
         local ctx = {
             starts = starts,
             ends = ends,
+            partner = partner,
         }
 
         local success, err = coroutine.resume(co, item, ctx, {
@@ -450,7 +483,7 @@ local Queue = (function()
             if starts > scheduled_until - 0.05 then
                 printf("scheduled until is %.4f", scheduled_until)
                 local ends = starts + item.duration
-                enqueue(starts, ends, item)
+                enqueue(starts, ends, item, get_partner(playlist, (idx-1) % #playlist + 1))
                 scheduled_until = ends
                 return
             end
@@ -469,7 +502,7 @@ local Queue = (function()
         local item = playlist[offset]
         local starts = math.max(now, scheduled_until)
         local ends = starts + item.duration
-        enqueue(starts, ends, item)
+        enqueue(starts, ends, item, get_partner(playlist, offset))
         scheduled_until = ends
         return playlist[offset]
     end

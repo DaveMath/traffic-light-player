@@ -1,13 +1,13 @@
 {
   "name": "Traffic Light Photo Player",
   "author": "Florian Wesch <fw@info-beamer.com>",
-  "desc": "HD Image Player with separate photo position per lens",
+  "desc": "Photo player for two lenses, with separate position and photo per lens",
   "platforms": [
     "pi/v6",
     "pi/v7",
     "pi/v8"
   ],
-  "version": "2024-10-14",
+  "version": "2026-12-23",
   "offline": {
     "support": "maybe",
     "info": "Synced playback will not work without correct system time"
