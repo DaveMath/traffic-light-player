@@ -123,7 +123,7 @@
       "name": "top_from",
       "type": "integer",
       "ui_width": 3,
-      "default": 0,
+      "default": 60,
       "hint": "Read it off the ruler pattern"
     },
     {
@@ -131,7 +131,7 @@
       "name": "top_to",
       "type": "integer",
       "ui_width": 3,
-      "default": 860,
+      "default": 980,
       "hint": "Read it off the ruler pattern"
     },
     {
@@ -205,6 +205,35 @@
           "The same photo"
         ]
       ]
+    },
+    {
+      "title": "Lens timing",
+      "name": "timing",
+      "type": "select",
+      "ui_width": 3,
+      "default": "own",
+      "options": [
+        [
+          "own",
+          "Each lens at its own pace"
+        ],
+        [
+          "alternate",
+          "Take turns"
+        ],
+        [
+          "together",
+          "Change together"
+        ]
+      ]
+    },
+    {
+      "title": "Bottom lens play time (%)",
+      "name": "bottom_pace",
+      "type": "integer",
+      "ui_width": 3,
+      "default": 140,
+      "hint": "For \"own pace\": 140 = photos stay 40% longer in the bottom lens"
     },
     {
       "title": "Top lens is",

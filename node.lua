@@ -1,5 +1,5 @@
 -- Based on info-beamer package-hd-player, see COPYRIGHT.
--- Changed: separate photo position per display, ruler pattern, images only.
+-- Changed: see SIZING.md.
 gl.setup(NATIVE_WIDTH, NATIVE_HEIGHT)
 
 util.no_globals()
@@ -87,7 +87,6 @@ end
 
 local Config = (function()
     local playlist = {}
-    local synced = false
     local portrait = false
     local rotation = 0
     local align = {}
@@ -110,7 +109,6 @@ local Config = (function()
     util.json_watch(config_file, function(config)
         print("updated " .. config_file)
 
-        synced = config.synced or false
         align = config
 
         if config.idle.filename == "loading.png" then
@@ -136,6 +134,7 @@ local Config = (function()
                     duration = duration,
                     format = format,
                     asset = resource.open_file(item.file.asset_name),
+                    name = item.file.asset_name,
                     type = item.file.type,
                     schedule = expand_schedule(config, item.schedule),
 
@@ -169,7 +168,6 @@ local Config = (function()
     return {
         get_playlist_at = get_playlist_at;
         get_idle_img = function() return idle_img end;
-        get_synced = function() return synced end;
         get_align = function() return align end;
         get_rotation = function() return rotation, portrait end;
     }
@@ -178,10 +176,14 @@ end)()
 -- Calls fn(w, h, role) once per physical display, with 0,0 at the upright
 -- top left corner. role is "top", "bottom", or "single" when the outputs
 -- are mirrored or only one is connected (nothing is shifted then).
+local function is_split()
+    local a, b = sys.displays[1], sys.displays[2]
+    return b and (a.x1 ~= b.x1 or a.y1 ~= b.y1)
+end
+
 local function each_display(fn)
     local ds = sys.displays
-    local a, b = ds[1], ds[2]
-    local split = b and (a.x1 ~= b.x1 or a.y1 ~= b.y1)
+    local split = is_split()
     local rotation, portrait = Config.get_rotation()
     local top = Config.get_align().top_display or 1
     for idx = 1, split and 2 or 1 do
@@ -209,12 +211,14 @@ end
 -- Fits the photo into the rows of the display that are visible through the
 -- lens. Works in physical units, so a panel running a video mode of a
 -- different shape does not stretch the photo.
--- bottom_res is optional: the photo for the bottom lens, if it differs.
-local function draw_photo(top_res, alpha, bottom_res, look)
+-- lens is "top", "bottom", or nil for every display.
+local function draw_photo(res, alpha, look, lens)
+    local iw, ih = res:size()
     local a = Config.get_align()
     each_display(function(w, h, role)
-        local res = role == "bottom" and bottom_res or top_res
-        local iw, ih = res:size()
+        if lens and role ~= lens then
+            return
+        end
         local y1, y2 = 0, h
         if role ~= "single" then
             y1 = math.max(0, a[role .. "_from"] or 0)
@@ -310,14 +314,11 @@ end)()
 
 local content_on_screen
 
--- Number of the newest job that has fully covered the older photos
-local newest_settled = 0
-
 -- A photo stays up until the next one has fully covered it. So transitions
 -- never dip to black, and neither does a slow load.
 local function is_done(ctx, now)
     return now > ctx.ends and (
-        newest_settled > ctx.seq or now > ctx.ends + settings.MAX_HOLD
+        ctx.lane.settled > ctx.seq or now > ctx.ends + settings.MAX_HOLD
     )
 end
 
@@ -326,30 +327,15 @@ local MODES = {fade = 0, wipe = 1, iris = 2}
 local ImageJob = function(item, ctx, fn)
     fn.wait_t(ctx.starts - settings.IMAGE_PRELOAD)
 
-    -- The bottom lens may have its own photo. Both load in parallel. If the
-    -- second one cannot be loaded, both lenses show the first one.
     local res = resource.load_image(item.asset:copy())
-    local res2 = ctx.partner and resource.load_image(ctx.partner.asset:copy())
 
     for now in fn.wait_next_frame do
         local state, err = res:state()
-        local state2, err2 = "loaded"
-        if res2 then
-            state2, err2 = res2:state()
-        end
-        if state == "error" then
-            res:dispose()
-            if res2 then
-                res2:dispose()
-            end
-            error("preloading failed: " .. tostring(err))
-        end
-        if state2 == "error" then
-            print("second photo failed: " .. tostring(err2))
-            res2:dispose()
-            res2 = nil
-        elseif state == "loaded" and state2 == "loaded" then
+        if state == "loaded" then
             break
+        elseif state == "error" then
+            res:dispose()
+            error("preloading failed: " .. tostring(err))
         end
     end
 
@@ -371,7 +357,6 @@ local ImageJob = function(item, ctx, fn)
             {from = {x=0.02, y=0.05, s=0.91}, to = {x=0.01, y=0.05, s=0.95}},
             {from = {x=0.07, y=0.05, s=0.91}, to = {x=0.04, y=0.03, s=0.95}},
         }
-        math.randomseed(ctx.starts)
         local path = paths[math.random(1, #paths)]
         from, to = path.from, path.to
         if math.random() >= 0.5 then
@@ -379,7 +364,7 @@ local ImageJob = function(item, ctx, fn)
         end
     end
 
-    local mode = MODES[item.transition] or ctx.seq % 3
+    local mode = MODES[item.transition] or (ctx.seq + (ctx.lane.lens == "bottom" and 1 or 0)) % 3
     -- the photo keeps moving while the next one covers it
     local motion = duration + item.switch_time
 
@@ -389,15 +374,15 @@ local ImageJob = function(item, ctx, fn)
         if item.switch_time > 0 then
             p = ease((now - starts) / item.switch_time)
         end
-        draw_photo(res, mode == 0 and p or 1, res2, {
+        draw_photo(res, mode == 0 and p or 1, {
             x = lerp(from.x, to.x, t),
             y = lerp(from.y, to.y, t),
             s = lerp(from.s, to.s, t),
             mode = p < 1 and mode or 0,
             p = p,
-        })
+        }, ctx.lane.lens)
         if p >= 1 then
-            newest_settled = math.max(newest_settled, ctx.seq)
+            ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
         end
         content_on_screen = true
         if is_done(ctx, now) then
@@ -408,29 +393,38 @@ local ImageJob = function(item, ctx, fn)
 
     print("<<< IMAGE", res, ctx.starts, ctx.ends)
     res:dispose()
-    if res2 then
-        res2:dispose()
-    end
 
     return true
 end
 
 
-local Queue = (function()
+-- A lane plays the playlist in one lens, or in all of them if lens is nil.
+-- Each lane has its own position, timing and transitions.
+local function Lane(lens)
     local jobs = {}
     local seq = 0
+    local offset = nil
+    local scheduled_until = 0
+    local lane = {lens = lens, settled = 0}
 
-    -- The bottom lens runs half a playlist ahead of the top lens, so every
-    -- photo shows up in both, but never at the same time.
-    local function get_partner(playlist, idx)
-        if Config.get_align().lens_mode ~= "different" or #playlist < 2 then
-            return nil
+    -- is this photo on screen, or loading, in this lane?
+    function lane.uses(name)
+        for _, job in ipairs(jobs) do
+            if job.name == name then
+                return true
+            end
         end
-        return playlist[(idx - 1 + math.floor(#playlist / 2)) % #playlist + 1]
+        return false
     end
 
-    local function enqueue(starts, ends, item, partner)
-        printf('enqueueing from %.4f to %.4f (in %.4fs)', starts, ends, starts-now)
+    function lane.reset()
+        jobs = {}
+        offset = nil
+        scheduled_until = 0
+    end
+
+    local function enqueue(starts, ends, item)
+        printf('%s: enqueueing from %.4f to %.4f', lens or "all", starts, ends)
         local co = coroutine.create(ImageJob)
 
         seq = seq + 1
@@ -438,7 +432,7 @@ local Queue = (function()
             seq = seq,
             starts = starts,
             ends = ends,
-            partner = partner,
+            lane = lane,
         }
 
         local success, err = coroutine.resume(co, item, ctx, {
@@ -462,77 +456,53 @@ local Queue = (function()
 
         jobs[#jobs+1] = {
             co = co;
-            ctx = ctx;
-            type = item.type;
+            name = item.name;
         }
     end
 
-    local scheduled_until = 0
-    local function schedule_synced()
-        if now < 100000 then
-            return
-        end
-
-        if now > scheduled_until then
-            -- missed scheduling. reset attempt
-            scheduled_until = now
-        end
-
-        local playlist, total_duration = Config.get_playlist_at(scheduled_until)
-        if #playlist == 0 then
-            return
-        end
-
-        printf("unix now: %.4f", now)
-
-        for idx = 1, #playlist+1 do
-            -- Find the first item with a start time basically (with a 0.05 margin)
-            -- after the current scheduled_until time. Do this by calculating the total
-            -- play cycle since 1970 and getting each item's start time based on that.
-            local item = playlist[(idx-1) % #playlist + 1]
-            local item_cycle = math.floor((idx-1) / #playlist)
-            local cycle = math.floor(scheduled_until / total_duration) + item_cycle
-            local loop_base = cycle * total_duration
-            local starts = loop_base + item.offset
-            printf("item probe %d, cycle %d, starts %.4f (%.4fs after scheduled)",
-                idx, cycle, starts, starts - scheduled_until
-            )
-            if starts > scheduled_until - 0.05 then
-                printf("scheduled until is %.4f", scheduled_until)
-                local ends = starts + item.duration
-                enqueue(starts, ends, item, get_partner(playlist, (idx-1) % #playlist + 1))
-                scheduled_until = ends
-                return
-            end
-        end
-        scheduled_until = now + 1
-        print 'nothing found to schedule'
-    end
-
-    local offset = 0
-    local function schedule_cycle()
+    local function schedule(other)
         local playlist = Config.get_playlist_at(now)
         if #playlist == 0 then
             return
         end
-        offset = offset % #playlist + 1
-        local item = playlist[offset]
+
+        local align = Config.get_align()
+        local first = offset == nil
+        if first then
+            -- the bottom lens starts half a playlist away from the top
+            offset = lens == "bottom" and math.floor(#playlist / 2) or 0
+        end
+
+        -- next photo, skipping whatever the other lens has
+        local item
+        for _ = 1, #playlist do
+            offset = offset % #playlist + 1
+            item = playlist[offset]
+            if not (other and other.uses(item.name)) then
+                break
+            end
+        end
+
+        local duration = item.duration
+        if lens == "bottom" and align.timing ~= "together" then
+            if align.timing ~= "alternate" then
+                duration = duration * math.max(10, align.bottom_pace or 140) / 100
+            end
+            if first then
+                -- shift the bottom lens by half a photo
+                duration = duration * 1.5
+            end
+        end
+
         local starts = math.max(now, scheduled_until)
-        local ends = starts + item.duration
-        enqueue(starts, ends, item, get_partner(playlist, offset))
+        local ends = starts + duration
+        enqueue(starts, ends, item)
         scheduled_until = ends
-        return playlist[offset]
     end
 
-    local function tick()
-        if Config.get_synced() then
-            if now + settings.PRELOAD_TIME > scheduled_until then
-                schedule_synced()
-            end
-        else
-            if now + settings.PRELOAD_TIME > scheduled_until then
-                schedule_cycle()
-            end
+    function lane.tick(other)
+        if now + settings.PRELOAD_TIME > scheduled_until then
+            schedule(other)
         end
 
         -- oldest first, so a new photo is drawn on top of the one it replaces
@@ -549,6 +519,30 @@ local Queue = (function()
                 idx = idx + 1
             end
         end
+    end
+
+    return lane
+end
+
+local Player = (function()
+    local all, top, bottom = Lane(nil), Lane "top", Lane "bottom"
+    local separate = nil
+
+    local function tick()
+        local want = is_split() and Config.get_align().lens_mode == "different"
+        if want ~= separate then
+            all.reset()
+            top.reset()
+            bottom.reset()
+            separate = want
+        end
+
+        if separate then
+            top.tick(bottom)
+            bottom.tick(top)
+        else
+            all.tick(nil)
+        end
 
         if not content_on_screen then
             Idle.fade_in()
@@ -564,6 +558,7 @@ local Queue = (function()
     }
 end)()
 
+math.randomseed(os.time())
 util.set_interval(1, node.gc)
 
 function node.render()
@@ -573,6 +568,6 @@ function node.render()
     if Config.get_align().ruler then
         draw_ruler()
     else
-        Queue.tick()
+        Player.tick()
     end
 end
