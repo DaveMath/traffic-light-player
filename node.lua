@@ -11,29 +11,33 @@ local function printf(fmt, ...)
     return print(string.format(fmt, ...))
 end
 
-local shaders = {
-    multisample = resource.create_shader[[
-        uniform sampler2D Texture;
-        varying vec2 TexCoord;
-        uniform vec4 Color;
-        uniform float x, y, s;
-        void main() {
-            vec2 texcoord = TexCoord * vec2(s, s) + vec2(x, y);
-            vec4 c1 = texture2D(Texture, texcoord);
-            vec4 c2 = texture2D(Texture, texcoord + vec2(0.0002, 0.0002));
-            gl_FragColor = (c2+c1)*0.5 * Color;
+-- x, y, s: pan and zoom (Ken Burns). Default is the whole photo.
+-- crop: the part of the photo being drawn, to find the position in the lens.
+-- mode/p: transition and its progress. 0 = plain, 1 = wipe down, 2 = circle.
+local photo_shader = resource.create_shader[[
+    uniform sampler2D Texture;
+    varying vec2 TexCoord;
+    uniform vec4 Color;
+    uniform float x, y, s, mode, p;
+    uniform vec4 crop;
+    void main() {
+        vec2 texcoord = TexCoord * vec2(s, s) + vec2(x, y);
+        vec4 c1 = texture2D(Texture, texcoord);
+        vec4 c2 = texture2D(Texture, texcoord + vec2(0.0002, 0.0002));
+        vec4 c = (c1 + c2) * 0.5 * Color;
+        if (mode > 0.5) {
+            vec2 lens = (TexCoord - crop.xy) / (crop.zw - crop.xy);
+            float pos = lens.y;
+            if (mode > 1.5) {
+                pos = distance(lens, vec2(0.5, 0.5)) / 0.708;
+            }
+            float soft = 0.18;
+            float t = clamp((p * (1.0 + soft) - pos) / soft, 0.0, 1.0);
+            c.a = c.a * t * t * (3.0 - 2.0 * t);
         }
-    ]], 
-    simple = resource.create_shader[[
-        uniform sampler2D Texture;
-        varying vec2 TexCoord;
-        uniform vec4 Color;
-        uniform float x, y, s;
-        void main() {
-            gl_FragColor = texture2D(Texture, TexCoord * vec2(s, s) + vec2(x, y)) * Color;
-        }
-    ]], 
-}
+        gl_FragColor = c;
+    }
+]]
 
 local settings = {
     IMAGE_PRELOAD = 8; -- two large photos need several seconds to load
@@ -47,11 +51,9 @@ local white = resource.create_colored_texture(1,1,1,1)
 local black = resource.create_colored_texture(0,0,0,1)
 local font = resource.load_font "roboto.ttf"
 
-local function ramp(t_s, t_e, t_c, ramp_time)
-    if ramp_time == 0 then return 1 end
-    local delta_s = t_c - t_s
-    local delta_e = t_e - t_c
-    return math.max(0, math.min(1, delta_s * 1/ramp_time, delta_e * 1/ramp_time))
+local function ease(t)
+    t = math.max(0, math.min(1, t))
+    return t * t * (3 - 2 * t)
 end
 
 local function expand_schedule(config, schedule)
@@ -137,7 +139,8 @@ local Config = (function()
                     schedule = expand_schedule(config, item.schedule),
 
                     -- include playlist properties for simplicity
-                    switch_time = config.switch_time,
+                    switch_time = config.switch_time or 0,
+                    transition = config.transition or "fade",
                     kenburns = config.kenburns,
                 }
             end
@@ -206,7 +209,7 @@ end
 -- lens. Works in physical units, so a panel running a video mode of a
 -- different shape does not stretch the photo.
 -- bottom_res is optional: the photo for the bottom lens, if it differs.
-local function draw_photo(top_res, alpha, bottom_res)
+local function draw_photo(top_res, alpha, bottom_res, look)
     local a = Config.get_align()
     each_display(function(w, h, role)
         local res = role == "bottom" and bottom_res or top_res
@@ -229,9 +232,19 @@ local function draw_photo(top_res, alpha, bottom_res)
         local x0, y0 = (w - pw) / 2, (y1 + y2 - ph) / 2
         local cx1, cy1 = math.max(0, x0), math.max(y1, y0)
         local cx2, cy2 = math.min(w, x0 + pw), math.min(y2, y0 + ph)
-        res:draw(cx1, cy1, cx2, cy2, alpha,
-            (cx1 - x0) / pw, (cy1 - y0) / ph,
-            (cx2 - x0) / pw, (cy2 - y0) / ph)
+        local tx1, ty1 = (cx1 - x0) / pw, (cy1 - y0) / ph
+        local tx2, ty2 = (cx2 - x0) / pw, (cy2 - y0) / ph
+        if look then
+            photo_shader:use{
+                x = look.x, y = look.y, s = look.s,
+                mode = look.mode, p = look.p,
+                crop = {tx1, ty1, tx2, ty2},
+            }
+        end
+        res:draw(cx1, cy1, cx2, cy2, alpha, tx1, ty1, tx2, ty2)
+        if look then
+            photo_shader:deactivate()
+        end
     end)
 end
 
@@ -296,21 +309,18 @@ end)()
 
 local content_on_screen
 
--- Number of the newest job that has put its photo on screen
-local newest_shown = 0
+-- Number of the newest job that has fully covered the older photos
+local newest_settled = 0
 
--- A photo stays up past its end until the next one is ready, so a slow
--- load never leaves the lenses black.
+-- A photo stays up until the next one has fully covered it. So transitions
+-- never dip to black, and neither does a slow load.
 local function is_done(ctx, now)
     return now > ctx.ends and (
-        newest_shown > ctx.seq or now > ctx.ends + settings.MAX_HOLD
+        newest_settled > ctx.seq or now > ctx.ends + settings.MAX_HOLD
     )
 end
 
--- Only fade out once the next photo is there
-local function fade_end(ctx)
-    return newest_shown > ctx.seq and ctx.ends or math.huge
-end
+local MODES = {fade = 0, wipe = 1, iris = 2}
 
 local ImageJob = function(item, ctx, fn)
     fn.wait_t(ctx.starts - settings.IMAGE_PRELOAD)
@@ -345,62 +355,54 @@ local ImageJob = function(item, ctx, fn)
     print "waiting for start"
     local starts = fn.wait_t(ctx.starts)
     local duration = math.max(1, ctx.ends - starts)
-    newest_shown = math.max(newest_shown, ctx.seq)
 
     print(">>> IMAGE", res, ctx.starts, ctx.ends)
 
-    if item.kenburns then
-        local function lerp(s, e, t)
-            return s + t * (e-s)
-        end
+    local function lerp(s, e, t)
+        return s + t * (e-s)
+    end
 
+    local from, to = {x=0, y=0, s=1}, {x=0, y=0, s=1}
+    if item.kenburns then
         local paths = {
             {from = {x=0.0,  y=0.0,  s=1.0 }, to = {x=0.08, y=0.08, s=0.9 }},
             {from = {x=0.05, y=0.0,  s=0.93}, to = {x=0.03, y=0.03, s=0.97}},
             {from = {x=0.02, y=0.05, s=0.91}, to = {x=0.01, y=0.05, s=0.95}},
             {from = {x=0.07, y=0.05, s=0.91}, to = {x=0.04, y=0.03, s=0.95}},
         }
-
         math.randomseed(ctx.starts)
         local path = paths[math.random(1, #paths)]
-
-        local to, from = path.to, path.from
+        from, to = path.from, path.to
         if math.random() >= 0.5 then
             to, from = from, to
         end
+    end
 
-        local w, h = res:size()
-        local multisample = w > 800 or h > 800
-        local shader = multisample and shaders.multisample or shaders.simple
-        
-        while true do
-            local t = math.min(1, (now - starts) / duration)
-            shader:use{
-                x = lerp(from.x, to.x, t);
-                y = lerp(from.y, to.y, t);
-                s = lerp(from.s, to.s, t);
-            }
-            draw_photo(res, ramp(
-                ctx.starts, fade_end(ctx), now, item.switch_time
-            ), res2)
-            shader:deactivate()
-            content_on_screen = true
-            if is_done(ctx, now) then
-                break
-            end
-            now = fn.wait_next_frame()
+    local mode = MODES[item.transition] or ctx.seq % 3
+    -- the photo keeps moving while the next one covers it
+    local motion = duration + item.switch_time
+
+    while true do
+        local t = math.min(1, (now - starts) / motion)
+        local p = 1
+        if item.switch_time > 0 then
+            p = ease((now - starts) / item.switch_time)
         end
-    else
-        while true do
-            draw_photo(res, ramp(
-                ctx.starts, fade_end(ctx), now, item.switch_time
-            ), res2)
-            content_on_screen = true
-            if is_done(ctx, now) then
-                break
-            end
-            now = fn.wait_next_frame()
+        draw_photo(res, mode == 0 and p or 1, res2, {
+            x = lerp(from.x, to.x, t),
+            y = lerp(from.y, to.y, t),
+            s = lerp(from.s, to.s, t),
+            mode = p < 1 and mode or 0,
+            p = p,
+        })
+        if p >= 1 then
+            newest_settled = math.max(newest_settled, ctx.seq)
         end
+        content_on_screen = true
+        if is_done(ctx, now) then
+            break
+        end
+        fn.wait_next_frame()
     end
 
     print("<<< IMAGE", res, ctx.starts, ctx.ends)
@@ -429,11 +431,6 @@ local Queue = (function()
     local function enqueue(starts, ends, item, partner)
         printf('enqueueing from %.4f to %.4f (in %.4fs)', starts, ends, starts-now)
         local co = coroutine.create(ImageJob)
-
-        -- an image may overlap another image
-        if #jobs > 0 and jobs[#jobs].type == "image" and item.type == "image" then
-            starts = starts - item.switch_time
-        end
 
         seq = seq + 1
         local ctx = {
@@ -537,14 +534,18 @@ local Queue = (function()
             end
         end
 
-        for idx = #jobs,1,-1 do -- iterate backwards so we can remove finished jobs
+        -- oldest first, so a new photo is drawn on top of the one it replaces
+        local idx = 1
+        while idx <= #jobs do
             local job = jobs[idx]
             local success, is_finished = coroutine.resume(job.co, now)
             if not success then
                 print("CANNOT RESUME JOB: ", is_finished)
+            end
+            if not success or is_finished then
                 table.remove(jobs, idx)
-            elseif is_finished then
-                table.remove(jobs, idx)
+            else
+                idx = idx + 1
             end
         end
 

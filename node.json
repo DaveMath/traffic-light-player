@@ -7,7 +7,7 @@
       "type": "section"
     },
     {
-      "title": "Switch time",
+      "title": "Transition time",
       "ui_width": 3,
       "name": "switch_time",
       "type": "select",
@@ -17,19 +17,48 @@
           "Instantly"
         ],
         [
-          0.2,
-          "Short"
+          0.5,
+          "Short (0.5 s)"
         ],
         [
-          0.4,
-          "Medium (default)"
+          1,
+          "Medium (1 s)"
         ],
         [
-          0.8,
-          "Long"
+          1.5,
+          "Long (1.5 s)"
+        ],
+        [
+          2.5,
+          "Very long (2.5 s)"
         ]
       ],
-      "default": 0.0
+      "default": 1.5
+    },
+    {
+      "title": "Transition",
+      "ui_width": 3,
+      "name": "transition",
+      "type": "select",
+      "options": [
+        [
+          "fade",
+          "Crossfade"
+        ],
+        [
+          "wipe",
+          "Soft wipe down"
+        ],
+        [
+          "iris",
+          "Circle opens from the center"
+        ],
+        [
+          "mix",
+          "Mix of all three"
+        ]
+      ],
+      "default": "fade"
     },
     {
       "title": "Display rotation",

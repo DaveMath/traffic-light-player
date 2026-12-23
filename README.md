@@ -5,6 +5,7 @@ Modified copy of [info-beamer package-hd-player](https://github.com/info-beamer/
 - Fills only the rows visible through each lens, cropping instead of stretching
 - Corrects for a panel whose shape differs from its video mode
 - Shows a different photo from the same playlist in each lens (or the same one)
+- Crossfade, soft wipe or circle transition, without dipping to black
 - Ruler pattern for alignment
 - Images only
 
