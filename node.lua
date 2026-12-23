@@ -721,11 +721,17 @@ local function Lane(lens)
         -- next photo, skipping whatever the other lens has. Only one video at
         -- a time, in both lenses together, to go easy on the Pi.
         local no_video = lane.has_video() or (other and other.has_video())
+        local starts = math.max(now, scheduled_until)
+        -- and only if it can finish before the lights run again
+        local every = signal_times()
+        local time_left = every and every - starts % every or math.huge
         local item
         for _ = 1, #playlist do
             offset = offset % #playlist + 1
             item = playlist[offset]
-            if not (other and other.uses(item.name)) and not (no_video and item.type == "video") then
+            if not (other and other.uses(item.name)) and not (
+                item.type == "video" and (no_video or item.duration + 1 > time_left)
+            ) then
                 break
             end
         end
@@ -741,7 +747,6 @@ local function Lane(lens)
             end
         end
 
-        local starts = math.max(now, scheduled_until)
         local ends = starts + duration
         enqueue(starts, ends, item)
         scheduled_until = ends
