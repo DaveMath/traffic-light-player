@@ -36,9 +36,10 @@ local shaders = {
 }
 
 local settings = {
-    IMAGE_PRELOAD = 2;
+    IMAGE_PRELOAD = 8; -- two large photos need several seconds to load
     VIDEO_PRELOAD = 2;
-    PRELOAD_TIME = 5;
+    PRELOAD_TIME = 9;
+    MAX_HOLD = 15; -- keep a photo this much longer if the next one is late
     HEVC_LOAD_TIME = 0.5;
 }
 
@@ -50,7 +51,7 @@ local function ramp(t_s, t_e, t_c, ramp_time)
     if ramp_time == 0 then return 1 end
     local delta_s = t_c - t_s
     local delta_e = t_e - t_c
-    return math.min(1, delta_s * 1/ramp_time, delta_e * 1/ramp_time)
+    return math.max(0, math.min(1, delta_s * 1/ramp_time, delta_e * 1/ramp_time))
 end
 
 local function expand_schedule(config, schedule)
@@ -295,41 +296,56 @@ end)()
 
 local content_on_screen
 
+-- Number of the newest job that has put its photo on screen
+local newest_shown = 0
+
+-- A photo stays up past its end until the next one is ready, so a slow
+-- load never leaves the lenses black.
+local function is_done(ctx, now)
+    return now > ctx.ends and (
+        newest_shown > ctx.seq or now > ctx.ends + settings.MAX_HOLD
+    )
+end
+
+-- Only fade out once the next photo is there
+local function fade_end(ctx)
+    return newest_shown > ctx.seq and ctx.ends or math.huge
+end
+
 local ImageJob = function(item, ctx, fn)
     fn.wait_t(ctx.starts - settings.IMAGE_PRELOAD)
 
+    -- The bottom lens may have its own photo. Both load in parallel. If the
+    -- second one cannot be loaded, both lenses show the first one.
     local res = resource.load_image(item.asset:copy())
+    local res2 = ctx.partner and resource.load_image(ctx.partner.asset:copy())
 
     for now in fn.wait_next_frame do
         local state, err = res:state()
-        if state == "loaded" then
-            break
-        elseif state == "error" then
-            error("preloading failed: " .. err)
+        local state2, err2 = "loaded"
+        if res2 then
+            state2, err2 = res2:state()
         end
-    end
-
-    -- second photo for the bottom lens. If it cannot be loaded, both
-    -- lenses show the first one.
-    local res2
-    if ctx.partner then
-        res2 = resource.load_image(ctx.partner.asset:copy())
-        for now in fn.wait_next_frame do
-            local state, err = res2:state()
-            if state == "loaded" then
-                break
-            elseif state == "error" then
-                print("second photo failed: " .. tostring(err))
+        if state == "error" then
+            res:dispose()
+            if res2 then
                 res2:dispose()
-                res2 = nil
-                break
             end
+            error("preloading failed: " .. tostring(err))
+        end
+        if state2 == "error" then
+            print("second photo failed: " .. tostring(err2))
+            res2:dispose()
+            res2 = nil
+        elseif state == "loaded" and state2 == "loaded" then
+            break
         end
     end
 
     print "waiting for start"
     local starts = fn.wait_t(ctx.starts)
-    local duration = ctx.ends - starts
+    local duration = math.max(1, ctx.ends - starts)
+    newest_shown = math.max(newest_shown, ctx.seq)
 
     print(">>> IMAGE", res, ctx.starts, ctx.ends)
 
@@ -358,32 +374,32 @@ local ImageJob = function(item, ctx, fn)
         local shader = multisample and shaders.multisample or shaders.simple
         
         while true do
-            local t = (now - starts) / duration
+            local t = math.min(1, (now - starts) / duration)
             shader:use{
                 x = lerp(from.x, to.x, t);
                 y = lerp(from.y, to.y, t);
                 s = lerp(from.s, to.s, t);
             }
             draw_photo(res, ramp(
-                ctx.starts, ctx.ends, now, item.switch_time
+                ctx.starts, fade_end(ctx), now, item.switch_time
             ), res2)
             shader:deactivate()
             content_on_screen = true
-            if now > ctx.ends then
+            if is_done(ctx, now) then
                 break
             end
-            fn.wait_next_frame()
+            now = fn.wait_next_frame()
         end
     else
         while true do
             draw_photo(res, ramp(
-                ctx.starts, ctx.ends, now, item.switch_time
+                ctx.starts, fade_end(ctx), now, item.switch_time
             ), res2)
             content_on_screen = true
-            if now > ctx.ends then
+            if is_done(ctx, now) then
                 break
             end
-            fn.wait_next_frame()
+            now = fn.wait_next_frame()
         end
     end
 
@@ -399,6 +415,7 @@ end
 
 local Queue = (function()
     local jobs = {}
+    local seq = 0
 
     -- The bottom lens runs half a playlist ahead of the top lens, so every
     -- photo shows up in both, but never at the same time.
@@ -418,7 +435,9 @@ local Queue = (function()
             starts = starts - item.switch_time
         end
 
+        seq = seq + 1
         local ctx = {
+            seq = seq,
             starts = starts,
             ends = ends,
             partner = partner,
