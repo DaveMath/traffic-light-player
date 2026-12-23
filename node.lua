@@ -180,6 +180,28 @@ local Config = (function()
         node.gc()
     end)
 
+    -- Only one video plays at a time, so videos next to each other in the
+    -- list would be skipped. Spread them evenly between the photos.
+    local function spread_videos(items)
+        local photos, videos = {}, {}
+        for _, item in ipairs(items) do
+            local list = item.type == "video" and videos or photos
+            list[#list+1] = item
+        end
+        if #videos == 0 or #photos == 0 then
+            return items
+        end
+        local out, used = {}, 0
+        for i, photo in ipairs(photos) do
+            out[#out+1] = photo
+            while used < math.floor(i * #videos / #photos) do
+                used = used + 1
+                out[#out+1] = videos[used]
+            end
+        end
+        return out
+    end
+
     local get_playlist_at
     function get_playlist_at(t, theme)
         local scheduled_playlist = {}
@@ -197,7 +219,7 @@ local Config = (function()
         if theme and #scheduled_playlist == 0 then
             return get_playlist_at(t) -- nothing in this theme right now
         end
-        return scheduled_playlist, offset
+        return spread_videos(scheduled_playlist), offset
     end
 
     return {
