@@ -2,7 +2,7 @@
 
 A small white LED strip fills the dark gap behind the yellow lens and flashes in step with the yellow light on the screens. A USB port on the Pi 4 powers it, GPIO18 switches it, and info-beamer controls the timing.
 
-**Status, December 23, 2026:** the code is in this repo, with the LED setting off by default. The strip is not wired yet. The script's timing was tested on a computer against the player's own code and matched. It has not been tested with a real strip.
+**Status, December 23, 2026:** the code is in this repo, with the LED setting off by default. The strip is not wired yet. GPIO18 was tested on the Pi 4 itself with info-beamer OS stable-0016 (kernel 6.12): it switched on and off within 0.04 seconds of the planned times. It has not been tested with a real strip.
 
 ## Parts
 
@@ -220,4 +220,6 @@ To test before the parts arrive, put an ordinary LED in series with a 330 ohm re
 ## Limits
 
 - The strip switches on and off. It doesn't fade.
-- info-beamer's [GPIO demo](https://info-beamer.com/pkg/8421) needs OS version 10 or later and only shows reading a pin. Using a pin as an output is not covered there, so test with the single LED first.
+- With **All lights on** ticked in the setup, the strip stays on too.
+- info-beamer's [GPIO demo](https://info-beamer.com/pkg/8421) needs OS version 10 or later and only shows reading a pin. Using a pin as an output is not covered there, but it works on stable-0016.
+- Newer kernels number GPIO18 as 530. info-beamer OS keeps the old numbers working in `/sys/class/gpio`, so the script still uses 18. If a later OS drops that, `PIN` is the place to change it.
