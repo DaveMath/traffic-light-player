@@ -21,7 +21,9 @@ Green means go: each time the light turns green, a new theme begins. One stretch
 
 ## The code
 
-This is a modified copy of [info-beamer package-hd-player](https://github.com/info-beamer/package-hd-player) (see COPYRIGHT).
+This is a custom program that runs on [info-beamer](https://info-beamer.com), the software that plays content on the Raspberry Pi. info-beamer itself is not modified or included here.
+
+The lens fitting, the separate photo and pace for each lens, the transitions, the red, yellow and green lights, the themes and the LED strip control were written for this piece. The starting point was info-beamer's open source [HD player](https://github.com/info-beamer/package-hd-player) by Florian Wesch, and parts of its code are still in use under its license (see [COPYRIGHT](COPYRIGHT)).
 
 - Fills only the rows visible through each lens, cropping instead of stretching
 - Corrects for a panel whose shape differs from its video mode
