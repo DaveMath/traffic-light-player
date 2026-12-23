@@ -33,7 +33,8 @@ local photo_shader = resource.create_shader[[
             }
             float soft = 0.18;
             float t = clamp((p * (1.0 + soft) - pos) / soft, 0.0, 1.0);
-            c.a = c.a * t * t * (3.0 - 2.0 * t);
+            // blending uses premultiplied alpha, so scale all channels
+            c *= t * t * (3.0 - 2.0 * t);
         }
         gl_FragColor = c;
     }
