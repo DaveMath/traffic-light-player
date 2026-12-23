@@ -31,6 +31,7 @@ HD Player's code is still part of this version, under its original license (see 
 - Corrects for a panel whose shape differs from its video mode
 - Shows a different photo from the same playlist in each lens (or the same one), and each lens can change at its own pace
 - Crossfade, soft wipe or circle transition, without dipping to black
+- Ken Burns effect that glides across photos too wide or tall for the lens, so the whole photo is seen, and gently zooms the rest
 - Traffic light effect: red, a flashing yellow lens, then green
 - The yellow lens can also flash on its own while the photos play
 - Themes: each run of the lights starts the next one

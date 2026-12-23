@@ -270,6 +270,35 @@ end
 -- lens. Works in physical units, so a panel running a video mode of a
 -- different shape does not stretch the photo.
 -- lens is "top", "bottom", or nil for every display.
+local HIDDEN_FOR_PAN = 0.15
+
+-- Which part of a photo is cut off when it fills the lens? 0 = nothing
+local function hidden_part(res, lens)
+    local iw, ih = res:size()
+    local a = Config.get_align()
+    local hidden = 0
+    if iw == 0 or ih == 0 or a.fit == "whole" then
+        return hidden
+    end
+    each_display(function(w, h, role)
+        if lens and role ~= lens then
+            return
+        end
+        local y1, y2 = 0, h
+        if role ~= "single" then
+            y1 = math.max(0, a[role .. "_from"] or 0)
+            y2 = math.min(h, a[role .. "_to"] or h)
+        end
+        if y2 > y1 then
+            local aspect = a.monitor_aspect or math.max(w, h) / math.min(w, h)
+            local px = h > w and aspect * w / h or w / (aspect * h)
+            local shape = (w / ((y2 - y1) * px)) / (iw / ih)
+            hidden = math.max(hidden, 1 - math.min(shape, 1 / shape))
+        end
+    end)
+    return hidden
+end
+
 local function draw_photo(res, alpha, look, lens)
     local iw, ih = res:size()
     if iw == 0 or ih == 0 then
@@ -296,6 +325,12 @@ local function draw_photo(res, alpha, look, lens)
         local scale = fit(aw / iw, ah / ih)
         local pw, ph = iw * scale, ih * scale / px
         local x0, y0 = (w - pw) / 2, (y1 + y2 - ph) / 2
+        local pan = look and look.pan
+        if pan then
+            -- -1 shows one end of the photo, 1 the other end
+            x0 = x0 - pan * math.max(0, pw - w) / 2
+            y0 = y0 - pan * math.max(0, ph - (y2 - y1)) / 2
+        end
         local cx1, cy1 = math.max(0, x0), math.max(y1, y0)
         local cx2, cy2 = math.min(w, x0 + pw), math.min(y2, y0 + ph)
         local tx1, ty1 = (cx1 - x0) / pw, (cy1 - y0) / ph
@@ -523,7 +558,11 @@ local ImageJob = function(item, ctx, fn)
     end
 
     local from, to = {x=0, y=0, s=1}, {x=0, y=0, s=1}
-    if item.kenburns then
+    local pan = nil
+    if item.kenburns and hidden_part(res, ctx.lane.lens) > HIDDEN_FOR_PAN then
+        -- glide from one end to the other, so the whole photo gets seen
+        pan = math.random() >= 0.5 and 1 or -1
+    elseif item.kenburns then
         local paths = {
             {from = {x=0.0,  y=0.0,  s=1.0 }, to = {x=0.08, y=0.08, s=0.9 }},
             {from = {x=0.05, y=0.0,  s=0.93}, to = {x=0.03, y=0.03, s=0.97}},
@@ -553,6 +592,7 @@ local ImageJob = function(item, ctx, fn)
             s = lerp(from.s, to.s, t),
             mode = p < 1 and mode or 0,
             p = p,
+            pan = pan and pan * (1 - 2 * ease(t)),
         }, ctx.lane.lens)
         if p >= 1 then
             ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
