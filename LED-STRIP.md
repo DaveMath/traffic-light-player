@@ -109,6 +109,8 @@ def flash(t, count):
 def yellow_is_on(now, c):
     if c.get("ruler") or not c.get("led_strip"):
         return False
+    if c.get("lights_test"):
+        return True
     every = c.get("signal_every", 5) * 60
     red, green = c.get("signal_red", 5), c.get("signal_green", 5)
     flashes = c.get("signal_yellow", 3)
