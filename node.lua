@@ -339,7 +339,7 @@ local function draw_caption(item, t, lens)
             size = math.min(size, size * w * 0.74 / font:width(text, size))
             local x = -font:width(text, size) / 2
             for _, d in ipairs{{-2,0}, {2,0}, {0,-2}, {0,2}, {3,4}} do
-                font:write(x + d[1], y + d[2], text, size, 0,0,0, alpha * 0.45)
+                font:write(x + d[1], y + d[2], text, size, 0,0,0, alpha * alpha * alpha * 0.4)
             end
             font:write(x, y, text, size, 1,1,1, alpha)
         end
