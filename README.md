@@ -1,5 +1,7 @@
 # Traffic Light Photo Player
 
+[![Import](https://cdn.infobeamer.com/s/img/import.png)](https://info-beamer.com/use?url=https://github.com/DaveMath/traffic-light-player)
+
 A real three-lens traffic light that shows photos where the red and green lights used to be.
 
 ![The red, yellow and green lenses lit up, photographed on the real light](images/red-yellow-green.jpg)
@@ -91,6 +93,22 @@ With **Show place and date** on, the text comes from the file name, not from the
 ### Night flash
 
 Pick the hours in **Night flash**. They follow the time zone set for the device in info-beamer.
+
+## Install it
+
+You need a Raspberry Pi 4, two monitors and an [info-beamer](https://info-beamer.com) account. The first device and 1 GB of storage [are free](https://info-beamer.com/pricing). There is nothing to compile.
+
+1. **Set up the Pi.** Install info-beamer OS on an SD card and connect the Pi to your account.
+2. **Import this package.** Click the **Import** button at the top of this page. Or, in [Packages](https://info-beamer.com/packages), choose **Add package**, then **Create from url..**, and paste `https://github.com/DaveMath/traffic-light-player`. info-beamer will say the package asks for **GPIO** access. That is only for the optional LED strip and crosswalk button.
+3. **Separate the two screens.** On the device page, open **Edit configuration** and pick the stacked layout under **Fixed video mode / dual screen configuration**. Without this, both monitors show the same picture.
+4. **Prepare your photos.** Resize them first, see [VIDEOS.md](VIDEOS.md). Then upload them in [Assets](https://info-beamer.com/assets).
+5. **Create a setup.** Click **Create Setup** next to the package, add your photos to the playlist, and type the themes next to each one. Leave **Theme order** empty to use no themes.
+6. **Fit it to your light.** Turn on **Ruler pattern**, read which rows you can see through each lens, and enter them. The default numbers only fit our housing and monitors, see [SIZING.md](SIZING.md).
+7. **Start it.** Assign the setup to your Pi and save.
+
+The LED strip, the crosswalk button, the captions and the night flash are off until you turn them on in the setup.
+
+**Updates:** to get a newer version, open the package in info-beamer and click **Check and update to latest release**.
 
 ## Guides
 
