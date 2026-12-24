@@ -97,6 +97,24 @@ local function split_names(text)
     return names
 end
 
+local MONTHS = {}
+for name in ("January February March April May June July August September "..
+             "October November December"):gmatch("%a+") do
+    MONTHS[name] = true
+end
+
+-- "Toys Havana January 29 2023 - IMG_5126.jpg" -> "Havana", "January 29, 2023"
+-- Returns nil if there is no date in the name.
+local function caption_from(filename)
+    local place, month, day, year = tostring(filename or ""):match("^(.-)(%a+) (%d%d?) (%d%d%d%d) %- ")
+    if not place or not MONTHS[month] then
+        return nil
+    end
+    place = place:gsub("^Full ", ""):gsub("^Toys ", ""):gsub("^Video ", ""):gsub("%s+$", "")
+    place = place:gsub("(%a+)s Home", "%1's Home")
+    return place, month .. " " .. day .. ", " .. year
+end
+
 local MIN_THEME_PHOTOS = 4 -- fewer can't fill two lenses without repeats
 
 local Config = (function()
@@ -105,6 +123,7 @@ local Config = (function()
     local rotation = 0
     local align = {}
     local themes = {} -- names of the themes in use, in playing order
+    local night = "never"
     local idle_img = nil
 
     local config_file = "config.json"
@@ -137,6 +156,8 @@ local Config = (function()
 
         gl.setup(NATIVE_WIDTH, NATIVE_HEIGHT)
 
+        night = expand_schedule(config, config.night_hours or "never")
+
         playlist = {}
         local counts = {}
         for _, item in ipairs(config.playlist) do
@@ -153,7 +174,13 @@ local Config = (function()
                         counts[name] = (counts[name] or 0) + 1
                     end
                 end
+                local place, date = nil, nil
+                if config.captions then
+                    place, date = caption_from(item.file.filename)
+                end
                 playlist[#playlist+1] = {
+                    place = place,
+                    date = date,
                     in_theme = in_theme,
                     duration = duration,
                     format = format,
@@ -227,6 +254,7 @@ local Config = (function()
         get_idle_img = function() return idle_img end;
         get_align = function() return align end;
         get_themes = function() return themes end;
+        is_night = function() return is_schedule_active_at(night, now) end;
         get_rotation = function() return rotation, portrait end;
     }
 end)()
@@ -271,6 +299,60 @@ end
 -- different shape does not stretch the photo.
 -- lens is "top", "bottom", or nil for every display.
 local HIDDEN_FOR_PAN = 0.15
+
+-- A circle as wide as the monitor, in the middle of the lens opening: its
+-- first row, its height in rows, and how tall a pixel is compared to its width.
+local function lens_circle(w, h, role)
+    local a = Config.get_align()
+    local y1 = math.max(0, a[role .. "_from"] or 0)
+    local y2 = math.min(h, a[role .. "_to"] or h)
+    local aspect = a.monitor_aspect or math.max(w, h) / math.min(w, h)
+    local px = h > w and aspect * w / h or w / (aspect * h)
+    local round = w / px
+    if role == "top" then
+        return math.min(y1 + round * 0.06, math.max(y1, y2 - round)), round, px
+    elseif role == "bottom" then
+        return y2 - round, round, px
+    end
+    return (h - round) / 2, round, px
+end
+
+local CAPTION_TIME = 6
+
+-- Where and when a photo was taken, low in the lens
+local function draw_caption(item, t, lens)
+    if not item.date then
+        return
+    end
+    local from = item.switch_time + 0.3
+    local alpha = ease(math.min((t - from) / 0.8, (from + CAPTION_TIME - t) / 0.8))
+    if alpha <= 0 then
+        return
+    end
+    each_display(function(w, h, role)
+        if lens and role ~= lens then
+            return
+        end
+        local top, round, px = lens_circle(w, h, role)
+        local function line(text, y, size)
+            -- long names get smaller, to stay inside the round lens
+            size = math.min(size, size * w * 0.74 / font:width(text, size))
+            local x = -font:width(text, size) / 2
+            for _, d in ipairs{{-2,0}, {2,0}, {0,-2}, {0,2}, {3,4}} do
+                font:write(x + d[1], y + d[2], text, size, 0,0,0, alpha * 0.45)
+            end
+            font:write(x, y, text, size, 1,1,1, alpha)
+        end
+        gl.pushMatrix()
+        gl.translate(w / 2, top + round / 2)
+        gl.scale(1, 1 / px) -- or the letters would be stretched
+        if item.place ~= "" then
+            line(item.place, w * 0.27, 72)
+        end
+        line(item.date, w * 0.35, 46)
+        gl.popMatrix()
+    end)
+end
 
 -- Which part of a photo is cut off when it fills the lens? 0 = nothing
 local function hidden_part(res, lens)
@@ -400,20 +482,78 @@ end
 local FLASH, FADE = 0.9, 0.6
 local BLINKS = 3 -- flashes in a row when the yellow lens flashes on its own
 
+-- How long one run of the lights takes, or nil if they are all skipped
+local function signal_length()
+    local a = Config.get_align()
+    local lights = (a.signal_red or 5) + (a.signal_green or 5) + (a.signal_yellow or 3) * FLASH
+    return lights > 0 and is_split() and lights + FADE * 2 or nil
+end
+
 -- Seconds between two runs of the lights and how long one takes, or nil if
 -- the lights are off. A run starts whenever the clock is a multiple of every.
 local function signal_times()
-    local a = Config.get_align()
-    local every = (a.signal_every or 0) * 60
-    if every <= 0 or not is_split() then
-        return
+    local every = (Config.get_align().signal_every or 0) * 60
+    local total = signal_length()
+    if every > 0 and total then
+        return every, total
     end
-    local lights = (a.signal_red or 5) + (a.signal_green or 5) + (a.signal_yellow or 3) * FLASH
-    if lights <= 0 then
-        return
-    end
-    return every, lights + FADE * 2
 end
+
+-- The crosswalk button starts an extra run. The service watches the button and
+-- sends the time it was pressed.
+local pressed_at = nil
+local presses = 0
+
+-- When the current run started, or the last one if none is running
+local function last_run()
+    local every = signal_times()
+    local start = every and now - now % every
+    if pressed_at and (not start or pressed_at > start) then
+        start = pressed_at
+    end
+    return start
+end
+
+util.data_mapper{
+    press = function(t)
+        t = tonumber(t)
+        local start, total = last_run(), signal_length()
+        if t and total and math.abs(now - t) < 5 and not (start and t - start <= total) then
+            print "crosswalk button pressed"
+            pressed_at = t
+            presses = presses + 1
+        end
+    end;
+}
+
+-- At night the photos rest and only the yellow lens flashes, slowly and dimly
+local NIGHT_YELLOW = 0.35
+local Night = (function()
+    local level = 0 -- 0 = day, 1 = photos fully dark
+    local changed, woke = 0, nil
+
+    local function update()
+        local last = changed
+        changed = now
+        local step = math.max(0, math.min(0.1, now - last)) / 3
+        if Config.is_night() then
+            level = math.min(1, level + step)
+            woke = nil
+        elseif level > 0 then
+            -- stay dark until the first photos had time to load
+            woke = woke or now
+            if now - woke > settings.IMAGE_PRELOAD + 4 then
+                level = math.max(0, level - step)
+            end
+        end
+    end
+
+    return {
+        update = update;
+        level = function() return level end;
+        asleep = function() return level >= 1 and not woke end;
+    }
+end)()
 
 -- Every few minutes: red in the top lens, the yellow lens in the middle
 -- flashes, then green in the bottom lens. The yellow lens is lit with white,
@@ -423,7 +563,7 @@ local function draw_signal()
         return
     end
     local a = Config.get_align()
-    local every, total = signal_times()
+    local every, start, total = signal_times(), last_run(), signal_length()
     local red, green = a.signal_red or 5, a.signal_green or 5
     local flashes = a.signal_yellow or 3
     local go = red + flashes * FLASH -- when green starts
@@ -436,8 +576,14 @@ local function draw_signal()
     end
 
     local dark, on, yellow = 0, -1, 0
-    if every and now % every <= total then
-        local t = now % every
+    local night = Night.level()
+    if night > 0 then
+        dark = night
+        if night >= 1 then
+            yellow = NIGHT_YELLOW * lit(now % 2, 0, 1, 0.2)
+        end
+    elseif start and total and now - start <= total then
+        local t = now - start
         dark = lit(t, 0, total, FADE)
         on = t - FADE
         yellow = flash(on - red, flashes)
@@ -446,9 +592,9 @@ local function draw_signal()
         local blink = a.yellow_every or 0
         local t = blink > 0 and now % blink or 0
         local starts = now - t
-        if blink > 0 and not (every and (
-            starts % every <= total or starts % every + BLINKS * FLASH >= every
-        )) then
+        if blink > 0 and not (start and total and starts <= start + total) and not (
+            every and starts % every + BLINKS * FLASH >= every
+        ) then
             yellow = flash(t, BLINKS)
         end
     end
@@ -475,16 +621,12 @@ local function draw_signal()
         end
         local y1 = math.max(0, a[role .. "_from"] or 0)
         local y2 = math.min(h, a[role .. "_to"] or h)
-        -- a circle as wide as the monitor, in the middle of the lens opening
-        local aspect = a.monitor_aspect or math.max(w, h) / math.min(w, h)
-        local px = h > w and aspect * w / h or w / (aspect * h)
-        local round = w / px
+        local top, round = lens_circle(w, h, role)
         if role == "top" then
-            local top = math.min(y1 + round * 0.06, math.max(y1, y2 - round))
             lamp(0, top, w, top + round, 1, 0.05, 0.02, red_level, 0)
             lamp(0, y2 + 15, w, h, 1, 1, 1, yellow, 1)
         else
-            lamp(0, y2 - round, w, y2, 0.0, 0.95, 0.45, green_level, 0)
+            lamp(0, top, w, top + round, 0.0, 0.95, 0.45, green_level, 0)
             lamp(0, 0, w, y1 - 15, 1, 1, 1, yellow, 1)
         end
     end)
@@ -624,6 +766,7 @@ local ImageJob = function(item, ctx, fn)
             p = p,
             pan = pan and pan * (1 - 2 * ease(t)),
         }, ctx.lane.lens)
+        draw_caption(item, now - starts, ctx.lane.lens)
         if p >= 1 then
             ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
         end
@@ -676,6 +819,7 @@ local VideoJob = function(item, ctx, fn)
         end
         -- no photo shader here: with it, the Pi shows another photo instead
         draw_photo(res, p, nil, ctx.lane.lens)
+        draw_caption(item, now - starts, ctx.lane.lens)
         if p >= 1 then
             ctx.lane.settled = math.max(ctx.lane.settled, ctx.seq)
         end
@@ -855,12 +999,15 @@ local function current_theme()
     if #themes == 0 or not every then
         return nil
     end
-    local run = math.floor((now - FADE) / every)
+    local start = last_run()
+    local run = math.floor((now - FADE) / every) + presses
+    if pressed_at and now < pressed_at + FADE then
+        run = run - 1 -- not dark yet
+    end
     local theme = themes[run % #themes + 1]
-    local dark_from, dark_to = run * every + FADE, run * every + total - FADE
-    if now < dark_to then
+    if now >= start + FADE and now < start + total - FADE then
         -- in place and done with its own transition just before the reveal
-        return theme, math.max(dark_from, dark_to - (Config.get_align().switch_time or 0) - 0.3)
+        return theme, math.max(start + FADE, start + total - FADE - (Config.get_align().switch_time or 0) - 0.3)
     end
     return theme, nil
 end
@@ -909,8 +1056,19 @@ local Player = (function()
         Idle.draw()
     end
 
+    -- Drops all photos. The next tick starts with new ones.
+    local function rest()
+        if separate ~= nil then
+            all.reset()
+            top.reset()
+            bottom.reset()
+            separate = nil
+        end
+    end
+
     return {
         tick = tick;
+        rest = rest;
     }
 end)()
 
@@ -924,7 +1082,12 @@ function node.render()
     if Config.get_align().ruler then
         draw_ruler()
     else
-        Player.tick()
+        Night.update()
+        if Night.asleep() then
+            Player.rest()
+        else
+            Player.tick()
+        end
         draw_signal()
     end
 end

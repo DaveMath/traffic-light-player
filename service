@@ -1,16 +1,26 @@
 #!/usr/bin/python2.7
-# Flashes an LED strip on GPIO18 in step with the yellow light in node.lua.
+# Works the pins of the Pi for node.lua:
+# - flashes an LED strip on GPIO18 in step with the yellow light
+# - watches a crosswalk button on GPIO4, which runs the lights
 # Needs "permissions": {"gpio": "Access GPIO"} in node.json.
 import json
 import os
+import socket
 import time
 
-PIN = 18      # GPIO18, physical pin 12
-FADE = 0.6    # same as FADE in node.lua
-FLASH = 0.9   # same as FLASH in node.lua
-BLINKS = 3    # same as BLINKS in node.lua
+LED_PIN = 18      # GPIO18, physical pin 12
+BUTTON_PIN = 4    # GPIO4, physical pin 7. The Pi keeps it high by default,
+                  # so a button to ground (pin 9) needs no resistor
+FADE = 0.6        # same as FADE in node.lua
+FLASH = 0.9       # same as FLASH in node.lua
+BLINKS = 3        # same as BLINKS in node.lua
+BUSY = 10         # ignore the button this long before the lights run anyway
 GPIO = "/sys/class/gpio"
-PIN_DIR = "%s/gpio%d" % (GPIO, PIN)
+NODE = os.environ.get("NODE", "root")
+
+
+def pin_dir(pin):
+    return "%s/gpio%d" % (GPIO, pin)
 
 
 def write(path, value):
@@ -18,21 +28,26 @@ def write(path, value):
         f.write(value)
 
 
-def setup_pin():
-    if not os.path.exists(PIN_DIR):
-        write(GPIO + "/export", str(PIN))
+def setup_pin(pin, direction):
+    if not os.path.exists(pin_dir(pin)):
+        write(GPIO + "/export", str(pin))
     # The system needs a moment to grant access to a new pin
     for _ in range(20):
         try:
-            write(PIN_DIR + "/active_low", "0")
+            write(pin_dir(pin) + "/active_low", "0")
             break
         except (IOError, OSError):
             time.sleep(0.1)
-    write(PIN_DIR + "/direction", "low")    # output, starting off
+    write(pin_dir(pin) + "/direction", direction)
 
 
-def set_pin(on):
-    write(PIN_DIR + "/value", "1" if on else "0")
+def set_led(on):
+    write(pin_dir(LED_PIN) + "/value", "1" if on else "0")
+
+
+def button_is_down():
+    with open(pin_dir(BUTTON_PIN) + "/value") as f:
+        return f.read(1) == "0"
 
 
 def load_config():
@@ -40,42 +55,78 @@ def load_config():
         return json.load(f)
 
 
+def is_night(now, c):
+    hours = c.get("night_hours", "never")
+    if hours in ("always", "never"):
+        return hours == "always"
+    ranges = c["__schedules"]["expanded"][hours]
+    return any(start <= now < start + length for start, length in ranges)
+
+
+def run_length(c):
+    lights = (c.get("signal_red", 5) + c.get("signal_green", 5)
+              + c.get("signal_yellow", 3) * FLASH)
+    return lights + FADE * 2 if lights > 0 else 0
+
+
+def last_run(now, c, pressed):
+    # when the current or latest run of the lights started
+    every = c.get("signal_every", 5) * 60
+    start = now - now % every if every > 0 and run_length(c) else None
+    if pressed is not None and (start is None or pressed > start):
+        start = pressed
+    return start
+
+
 def flash(t, count):
     return 0 < t < count * FLASH and t % FLASH < FLASH * 0.6
 
 
-def yellow_is_on(now, c):
+def yellow_is_on(now, c, pressed=None):
     if c.get("ruler") or not c.get("led_strip"):
         return False
     if c.get("lights_test"):
         return True
+    if is_night(now, c):
+        return False            # the strip can't be dimmed
     every = c.get("signal_every", 5) * 60
-    red, green = c.get("signal_red", 5), c.get("signal_green", 5)
-    flashes = c.get("signal_yellow", 3)
-    lights = red + green + flashes * FLASH
-    total = lights + FADE * 2
-    if every <= 0 or lights <= 0:
-        every = 0
-    if every and now % every <= total:
-        return flash(now % every - FADE - red, flashes)
+    total = run_length(c)
+    start = last_run(now, c, pressed)
+    if start is not None and total and now - start <= total:
+        return flash(now - start - FADE - c.get("signal_red", 5),
+                     c.get("signal_yellow", 3))
     # between runs of the lights it also flashes on its own
     blink = c.get("yellow_every", 0)
     if blink <= 0:
         return False
     t = now % blink
-    if every:
-        starts = (now - t) % every
-        if starts <= total or starts + BLINKS * FLASH >= every:
-            return False
+    began = now - t
+    if start is not None and total and began <= start + total:
+        return False
+    if every > 0 and total and began % every + BLINKS * FLASH >= every:
+        return False
     return flash(t, BLINKS)
 
 
+def accepts_press(now, c, pressed):
+    total = run_length(c)
+    if not total or c.get("ruler") or c.get("lights_test") or is_night(now, c):
+        return False
+    start = last_run(now, c, pressed)
+    if start is not None and now - start <= total:
+        return False            # already running
+    every = c.get("signal_every", 5) * 60
+    return every <= 0 or every - now % every > total + BUSY
+
+
 def main():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     config, next_load = {}, 0
-    ready = last = False
-    if os.path.exists(PIN_DIR):     # left over from an earlier run
-        setup_pin()
-        ready = True
+    led_ready = button_ready = last = False
+    down, pressed = 0, None
+    if os.path.exists(pin_dir(LED_PIN)):    # left over from an earlier run
+        setup_pin(LED_PIN, "low")
+        led_ready = True
     while True:
         now = time.time()
         if abs(next_load - now) > 5 or now >= next_load:
@@ -84,14 +135,31 @@ def main():
             except (IOError, OSError, ValueError):
                 pass                # being replaced, try again shortly
             next_load = now + 2
-        if config.get("led_strip") and not ready:
-            setup_pin()
-            ready = True
-        on = yellow_is_on(now, config)
+
+        if config.get("button"):
+            if not button_ready:
+                setup_pin(BUTTON_PIN, "in")
+                button_ready = True
+            # must be down for 3 checks in a row, and counts once per press
+            down = down + 1 if button_is_down() else 0
+            if down == 3:
+                if accepts_press(now, config, pressed):
+                    pressed = now
+                    print("button: running the lights")
+                    sock.sendto("%s/press:%.3f" % (NODE, now),
+                                ("127.0.0.1", 4444))
+                else:
+                    print("button: ignored, the lights are busy or resting")
+
+        if config.get("led_strip") and not led_ready:
+            setup_pin(LED_PIN, "low")
+            led_ready = True
+        on = yellow_is_on(now, config, pressed)
         if on != last:
-            set_pin(on)
+            set_led(on)
             last = on
-        time.sleep(0.02 if config.get("led_strip") else 1)
+        busy = config.get("led_strip") or config.get("button")
+        time.sleep(0.02 if busy else 1)
 
 
 if __name__ == "__main__":

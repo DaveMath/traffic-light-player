@@ -53,138 +53,10 @@ Never power the strip from pin 12 itself. The pin only carries the signal.
 
 ## Code
 
-This is already in this repo. It is one new file and two edits, shown here for reference.
+This is already in this repo, so there is nothing to add:
 
-### 1. New file: `service`
-
-Name it exactly `service`, with no extension, in the same folder as `node.lua`. info-beamer [makes it executable and starts it](https://info-beamer.com/doc/package-services) after a sync.
-
-```python
-#!/usr/bin/python2.7
-# Flashes an LED strip on GPIO18 in step with the yellow light in node.lua.
-# Needs "permissions": {"gpio": "Access GPIO"} in node.json.
-import json
-import os
-import time
-
-PIN = 18      # GPIO18, physical pin 12
-FADE = 0.6    # same as FADE in node.lua
-FLASH = 0.9   # same as FLASH in node.lua
-BLINKS = 3    # same as BLINKS in node.lua
-GPIO = "/sys/class/gpio"
-PIN_DIR = "%s/gpio%d" % (GPIO, PIN)
-
-
-def write(path, value):
-    with open(path, "w") as f:
-        f.write(value)
-
-
-def setup_pin():
-    if not os.path.exists(PIN_DIR):
-        write(GPIO + "/export", str(PIN))
-    # The system needs a moment to grant access to a new pin
-    for _ in range(20):
-        try:
-            write(PIN_DIR + "/active_low", "0")
-            break
-        except (IOError, OSError):
-            time.sleep(0.1)
-    write(PIN_DIR + "/direction", "low")    # output, starting off
-
-
-def set_pin(on):
-    write(PIN_DIR + "/value", "1" if on else "0")
-
-
-def load_config():
-    with open("config.json") as f:
-        return json.load(f)
-
-
-def flash(t, count):
-    return 0 < t < count * FLASH and t % FLASH < FLASH * 0.6
-
-
-def yellow_is_on(now, c):
-    if c.get("ruler") or not c.get("led_strip"):
-        return False
-    if c.get("lights_test"):
-        return True
-    every = c.get("signal_every", 5) * 60
-    red, green = c.get("signal_red", 5), c.get("signal_green", 5)
-    flashes = c.get("signal_yellow", 3)
-    lights = red + green + flashes * FLASH
-    total = lights + FADE * 2
-    if every <= 0 or lights <= 0:
-        every = 0
-    if every and now % every <= total:
-        return flash(now % every - FADE - red, flashes)
-    # between runs of the lights it also flashes on its own
-    blink = c.get("yellow_every", 0)
-    if blink <= 0:
-        return False
-    t = now % blink
-    if every:
-        starts = (now - t) % every
-        if starts <= total or starts + BLINKS * FLASH >= every:
-            return False
-    return flash(t, BLINKS)
-
-
-def main():
-    config, next_load = {}, 0
-    ready = last = False
-    if os.path.exists(PIN_DIR):     # left over from an earlier run
-        setup_pin()
-        ready = True
-    while True:
-        now = time.time()
-        if abs(next_load - now) > 5 or now >= next_load:
-            try:
-                config = load_config()
-            except (IOError, OSError, ValueError):
-                pass                # being replaced, try again shortly
-            next_load = now + 2
-        if config.get("led_strip") and not ready:
-            setup_pin()
-            ready = True
-        on = yellow_is_on(now, config)
-        if on != last:
-            set_pin(on)
-            last = on
-        time.sleep(0.02 if config.get("led_strip") else 1)
-
-
-if __name__ == "__main__":
-    main()
-```
-
-### 2. Edit `node.json`: add the permission
-
-At the top, add the `permissions` line:
-
-```json
-{
-  "name": "Player",
-  "permissions": {"gpio": "Access GPIO"},
-  "expand_schedules": true,
-```
-
-### 3. Edit `node.json`: add the on/off setting
-
-Add this block directly after the "Yellow flashes" block (`signal_yellow`):
-
-```json
-    {
-      "title": "LED strip behind the yellow lens",
-      "name": "led_strip",
-      "type": "boolean",
-      "ui_width": 3,
-      "default": false,
-      "hint": "Flashes a strip switched by GPIO18 (pin 12) with the yellow light"
-    },
-```
+- [`service`](service) switches the pin. info-beamer [makes it executable and starts it](https://info-beamer.com/doc/package-services) after a sync.
+- [`node.json`](node.json) asks for access to the pins (`permissions`) and adds the on/off setting (`led_strip`).
 
 ### Why it doesn't use `hosted.py`
 
@@ -221,5 +93,6 @@ To test before the parts arrive, put an ordinary LED in series with a 330 ohm re
 
 - The strip switches on and off. It doesn't fade.
 - With **All lights on** ticked in the setup, the strip stays on too.
+- During **Night flash** the strip stays off, because it can't be dimmed.
 - info-beamer's [GPIO demo](https://info-beamer.com/pkg/8421) needs OS version 10 or later and only shows reading a pin. Using a pin as an output is not covered there, but it works on stable-0016.
-- Newer kernels number GPIO18 as 530. info-beamer OS keeps the old numbers working in `/sys/class/gpio`, so the script still uses 18. If a later OS drops that, `PIN` is the place to change it.
+- Newer kernels number GPIO18 as 530. info-beamer OS keeps the old numbers working in `/sys/class/gpio`, so the script still uses 18. If a later OS drops that, `LED_PIN` is the place to change it.

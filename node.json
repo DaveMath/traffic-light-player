@@ -332,6 +332,30 @@
       "hint": "Flashes a strip switched by GPIO18 (pin 12) with the yellow light"
     },
     {
+      "title": "Crosswalk button",
+      "name": "button",
+      "type": "boolean",
+      "ui_width": 3,
+      "default": false,
+      "hint": "A button between GPIO4 (pin 7) and ground (pin 9) runs the lights and starts the next theme"
+    },
+    {
+      "title": "Night flash",
+      "name": "night_hours",
+      "type": "schedule",
+      "ui_width": 3,
+      "default": "never",
+      "hint": "At these times the photos rest and only the yellow lens flashes, dimly. Uses the time zone of the device"
+    },
+    {
+      "title": "Show place and date",
+      "name": "captions",
+      "type": "boolean",
+      "ui_width": 3,
+      "default": false,
+      "hint": "Shown for a few seconds, for files named like: Havana January 29 2023 - IMG_5126.jpg"
+    },
+    {
       "title": "Theme order",
       "name": "theme_order",
       "type": "string",

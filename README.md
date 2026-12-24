@@ -35,6 +35,9 @@ HD Player's code is still part of this version, under its original license (see 
 - Traffic light effect: red, a flashing yellow lens, then green
 - The yellow lens can also flash on its own while the photos play
 - Themes: each run of the lights starts the next one
+- An optional crosswalk button runs the lights and starts the next theme
+- Shows where and when a photo was taken, for a few seconds
+- Night flash: at set times the photos rest and only the yellow lens flashes, dimly
 - Ruler pattern for alignment
 - Photos and short H.264 videos, without sound. Only one video plays at a time. Set its play time to the length of the clip
 
@@ -47,9 +50,18 @@ The switch happens while the lenses are dark, so it is never visible. Each theme
 
 Needs a dual display layout (stacked) on a Pi 4. If the outputs are mirrored, photos are centered as in the original player.
 
+### Place and date
+
+With **Show place and date** on, the text comes from the file name, not from the photo's metadata. Name files like `Havana January 29 2023 - IMG_5126.jpg`. Files without a date in that form show no text.
+
+### Night flash
+
+Pick the hours in **Night flash**. They follow the time zone set for the device in info-beamer.
+
 ## Guides
 
 - [SIZING.md](SIZING.md): measuring your own mask and setting it up
 - [VIDEOS.md](VIDEOS.md): converting photos and videos, with a script that does a whole folder
 - [RELIABILITY.md](RELIABILITY.md): power cuts, logs, the SD card and SSH
 - [LED-STRIP.md](LED-STRIP.md): an optional LED strip behind the yellow lens, switched by GPIO18
+- [BUTTON.md](BUTTON.md): wiring a crosswalk button to GPIO4
