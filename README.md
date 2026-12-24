@@ -27,6 +27,32 @@ The red and green lenses are not pictures. A small shader in [`node.lua`](node.l
 
 ![The red and green lens artwork as the shader draws it](images/lens-art.jpg)
 
+## One small computer, two screens
+
+Both monitors run from a single Raspberry Pi 4 with 1 GB of memory, the smallest version made. It has two HDMI outputs, so there is no splitter, second computer or graphics card in the chassis.
+
+**Why 1 GB is enough**
+
+- **Photos are resized first.** A 3400x2300 scan takes about 31 MB once opened. At about 1700x1200 it takes 8 MB, and looks the same through the lens. [`tools/prepare_media.py`](tools/prepare_media.py) does this.
+- **Only the next photo is loaded**, about 8 seconds before it is needed, and each one is dropped as soon as the next has covered it.
+- **One video at a time**, across both lenses.
+- **The red and green lights use no image files.** They are drawn on the fly.
+
+With photos playing, the system and the player together used about 180 MB.
+
+**Built to be unplugged**
+
+There is no shutdown button, and it doesn't need one. Switch it off at the wall.
+
+- **The system can't be damaged by a power cut**, because its part of the SD card is read-only while it runs.
+- **Logs stay in memory**, so they never wear out the card. In one 11.6 hour stretch, updates included, the card took about 23 MB of writes. While it only plays, it writes next to nothing.
+- **Everything it plays is stored on the card.** The photos and videos come from there, not from the internet.
+- **It starts fast.** The system's services are running about 15 seconds after the kernel starts. The photos follow once the files have been checked.
+
+**The one bad moment to cut the power** is while info-beamer is sending new photos or settings, or in the 10 minutes after, because changes reach the card in batches. Even then nothing should break: damaged or missing files are found at the next start and downloaded again, which needs an internet connection.
+
+Very few writes should mean a long life for the card. That leaves the power supply and the card's own quality as the likeliest things to fail. See [RELIABILITY.md](RELIABILITY.md) for details and sources.
+
 ## The code
 
 This is a modified version of [HD Player](https://github.com/info-beamer/package-hd-player), an open source package for [info-beamer](https://info-beamer.com) by Florian Wesch.
