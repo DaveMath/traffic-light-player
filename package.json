@@ -1,6 +1,6 @@
 {
   "name": "Traffic Light Photo Player",
-  "author": "DaveMath (@GGDM), based on HD Player by Florian Wesch",
+  "author": "DaveMath (@GGDM on X), based on HD Player by Florian Wesch",
   "desc": "Photo and video player for two lenses. Modified version of info-beamer's HD Player",
   "platforms": [
     "pi/v6",
