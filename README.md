@@ -61,6 +61,8 @@ This is a modified version of [HD Player](https://github.com/info-beamer/package
 
 The package, which decides what is drawn on the screens, is the only thing changed here. info-beamer itself is not: the software on the Raspberry Pi, the uploader and the web portal are all used as they come.
 
+**Questions or problems with this version?** Contact @GGDM, not the author of HD Player.
+
 HD Player's code is still part of this version, under its original license (see [COPYRIGHT](COPYRIGHT)). What this version changes or adds:
 
 - Fills only the rows visible through each lens, cropping instead of stretching

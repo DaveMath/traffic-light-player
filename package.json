@@ -1,13 +1,13 @@
 {
   "name": "Traffic Light Photo Player",
-  "author": "Florian Wesch <fw@info-beamer.com>",
+  "author": "DaveMath (@GGDM), based on HD Player by Florian Wesch",
   "desc": "Photo and video player for two lenses. Modified version of info-beamer's HD Player",
   "platforms": [
     "pi/v6",
     "pi/v7",
     "pi/v8"
   ],
-  "version": "2026-12-23",
+  "version": "2026-12-24",
   "offline": {
     "support": "maybe",
     "info": "Synced playback will not work without correct system time"
