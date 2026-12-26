@@ -22,9 +22,11 @@ One exception: wait about 10 minutes after assigning new content before cutting 
 
 ## What this package does
 
-- **`service` (the LED script)** writes no files and no logs. It only reads the settings and switches a pin. The strip always starts off, and the script checks the settings again every 2 seconds.
+- **`service`** writes no files. It reads the settings, works the pins for the LED strip and the button, and turns the screens off and on. It only logs button presses and screen changes, and logs are kept in memory. The strip always starts off, and the script checks the settings again every 2 seconds.
 - **`node.lua`** keeps nothing on the card. The current theme is worked out from the clock, so the light carries on in the right place after a power cut.
 - **A late or broken file** never leaves a lens black. The current photo stays up for up to 15 seconds longer, and a file that can't be read is skipped.
+
+- **Screens off** stops the player, not the Pi. The first automatic night, December 26, 2026, ended as planned: the player started again at 8:00 AM without a restart of the Pi. If the script itself restarts during the 5 minutes after a button press, the screens go off early.
 
 The clock comes from the network. After a power cut without internet, the lights and themes still run, but may not match the real time.
 

@@ -93,6 +93,6 @@ To test before the parts arrive, put an ordinary LED in series with a 330 ohm re
 
 - The strip switches on and off. It doesn't fade.
 - With **All lights on** ticked in the setup, the strip stays on too.
-- The strip stays off during **Screens off**.
+- The strip stays off during **Screens off**, unless the [crosswalk button](BUTTON.md) wakes the light.
 - info-beamer's [GPIO demo](https://info-beamer.com/pkg/8421) needs OS version 10 or later and only shows reading a pin. Using a pin as an output is not covered there, but it works on stable-0016.
 - Newer kernels number GPIO18 as 530. info-beamer OS keeps the old numbers working in `/sys/class/gpio`, so the script still uses 18. If a later OS drops that, `LED_PIN` is the place to change it.

@@ -21,6 +21,7 @@ import tempfile
 LENS = 1.15               # height of the visible part of a lens / its width
 VIDEO_SIZE = (800, 920)   # same shape. Enough for a 1280x1024 monitor
 PHOTO_SHORT_SIDE = 1200
+PHOTO_LONG_SIDE = 4096    # panoramas. The Pi can't show anything longer
 PHOTOS = (".jpg", ".jpeg", ".png", ".heic")
 VIDEOS = (".mov", ".mp4", ".m4v")
 
@@ -85,19 +86,31 @@ def convert_video(src, dst, centers, crf, maxrate):
     return "%.1f s, %.1f MB" % (result, os.path.getsize(dst) / 1e6)
 
 
+def open_photo(src):
+    from PIL import Image
+    if not src.lower().endswith(".heic"):
+        return Image.open(src)
+    if sys.platform == "darwin":        # macOS can read these by itself
+        with tempfile.TemporaryDirectory() as tmp:
+            plain = os.path.join(tmp, "photo.jpg")
+            run("sips", "-s", "format", "jpeg", "-s", "formatOptions", "best", src, "--out", plain)
+            with open(plain, "rb") as f:
+                return Image.open(io.BytesIO(f.read()))
+    from pillow_heif import register_heif_opener  # pip install pillow-heif
+    register_heif_opener()
+    return Image.open(src)
+
+
 def convert_photo(src, dst):
     from PIL import Image, ImageCms, ImageOps
-    if src.lower().endswith(".heic"):
-        from pillow_heif import register_heif_opener  # pip install pillow-heif
-        register_heif_opener()
-    im = Image.open(src)
+    im = open_photo(src)
     profile = im.info.get("icc_profile")
     im = ImageOps.exif_transpose(im).convert("RGB")
     if profile:
         im = ImageCms.profileToProfile(
             im, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
             ImageCms.createProfile("sRGB"), outputMode="RGB")
-    k = PHOTO_SHORT_SIDE / min(im.size)
+    k = min(PHOTO_SHORT_SIDE / min(im.size), PHOTO_LONG_SIDE / max(im.size))
     if k < 1:
         im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     im.info.clear()

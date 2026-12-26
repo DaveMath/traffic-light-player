@@ -73,9 +73,10 @@ HD Player's code is still part of this version, under its original license (see 
 - Traffic light effect: red, a flashing yellow lens, then green
 - The yellow lens can also flash on its own while the photos play
 - Themes: each run of the lights starts the next one
-- An optional crosswalk button runs the lights and starts the next theme
+- An optional crosswalk button runs the lights and starts the next theme. At night it wakes the screens for 5 minutes
 - Shows where and when a photo was taken, for a few seconds
 - Screens off: at set times the photos fade out and both monitors go to sleep
+- A tool that finds new photos, converts them, and adds them to the playlist with their themes
 - Ruler pattern for alignment
 - Photos and short H.264 videos, without sound. Only one video plays at a time. Set its play time to the length of the clip
 
@@ -96,7 +97,13 @@ With **Show place and date** on, the text comes from the file name, not from the
 
 Pick the hours in **Screens off**. The photos fade to black, then the Pi stops the HDMI signal, so the monitors switch their backlights off if they support power saving. The hours follow the time zone set for the device in info-beamer.
 
-This uses the same built-in command as info-beamer's [Power Saver](https://github.com/info-beamer/package-power-saver) package. Don't use both. After a power cut during these hours, the screens come on for a short time before going off again.
+This uses the same built-in command as info-beamer's [Power Saver](https://github.com/info-beamer/package-power-saver) package. Don't use both.
+
+- **What stops:** the player and the HDMI signal. The Pi itself stays on, so it still gets updates and watches the button.
+- **Coming back:** at the end of the hours the player starts again. The photos appear after about 20 seconds.
+- **The crosswalk button** wakes the screens for 5 minutes, see [BUTTON.md](BUTTON.md).
+- **After a power cut** during these hours, the screens come on black for about 20 seconds before going off again.
+- **The ruler** and **All lights on** keep the screens on, so you can adjust the light at any time.
 
 ## Install it
 
@@ -105,7 +112,7 @@ You need a Raspberry Pi 4, two monitors and an [info-beamer](https://info-beamer
 1. **Set up the Pi.** Install info-beamer OS on an SD card and connect the Pi to your account.
 2. **Import this package.** Click the **Import** button at the top of this page. Or, in [Packages](https://info-beamer.com/packages), choose **Add package**, then **Create from url..**, and paste `https://github.com/DaveMath/traffic-light-player`. info-beamer will say the package asks for **GPIO** access. That is only for the optional LED strip and crosswalk button.
 3. **Separate the two screens.** On the device page, open **Edit configuration** and pick the stacked layout under **Fixed video mode / dual screen configuration**. Without this, both monitors show the same picture.
-4. **Prepare your photos.** Resize them first, see [VIDEOS.md](VIDEOS.md). Then upload them in [Assets](https://info-beamer.com/assets).
+4. **Prepare your photos.** Resize them first, see [VIDEOS.md](VIDEOS.md). Then upload them in [Assets](https://info-beamer.com/assets). Once your setup exists, [`tools/add_photos.py`](tools/add_photos.py) can do all of this for new photos.
 5. **Create a setup.** Click **Create Setup** next to the package, add your photos to the playlist, and type the themes next to each one. Leave **Theme order** empty to use no themes.
 6. **Fit it to your light.** Turn on **Ruler pattern**, read which rows you can see through each lens, and enter them. The default numbers only fit our housing and monitors, see [SIZING.md](SIZING.md).
 7. **Start it.** Assign the setup to your Pi and save.
@@ -117,7 +124,7 @@ The LED strip, the crosswalk button, the captions and the screen hours are off u
 ## Guides
 
 - [SIZING.md](SIZING.md): measuring your own mask and setting it up
-- [VIDEOS.md](VIDEOS.md): converting photos and videos, with a script that does a whole folder
+- [VIDEOS.md](VIDEOS.md): adding new photos and videos with one command, and how they are converted
 - [RELIABILITY.md](RELIABILITY.md): power cuts, logs, the SD card and SSH
 - [LED-STRIP.md](LED-STRIP.md): an optional LED strip behind the yellow lens, switched by GPIO18
-- [BUTTON.md](BUTTON.md): wiring a crosswalk button to GPIO4
+- [BUTTON.md](BUTTON.md): wiring a crosswalk button to GPIO4, and what it does at night

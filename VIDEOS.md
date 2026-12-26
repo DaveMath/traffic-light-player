@@ -1,6 +1,71 @@
 # Preparing photos and videos
 
-[tools/prepare_media.py](tools/prepare_media.py) converts a whole folder. Originals are never changed.
+Two tools, both for the command line. Neither changes your originals.
+
+- **[tools/add_photos.py](tools/add_photos.py)** adds new photos and videos to a light that is already running: it finds them, converts them, uploads them, and puts them in the playlist with their themes.
+- **[tools/prepare_media.py](tools/prepare_media.py)** only converts a whole folder.
+
+## Adding new photos
+
+```bash
+pip install pillow
+python3 tools/add_photos.py ~/Pictures/originals
+```
+
+A page opens in your browser with everything that was not added before. On it you:
+
+- pick the **themes** for each file. The ones used for most earlier photos of the same place are already picked.
+- drag the frame on a **video** to choose what to keep at its start, middle and end.
+- untick what you don't want.
+
+Then press the button at the top. The converted files go to a folder next to the originals, called `originals - info-beamer`.
+
+**Names:** give each folder a place and a date, such as `Havana, January 29, 2023`. The light shows that as the caption. If the folder name has no date, the date inside the file is used.
+
+**Repeats:** exact copies are left out. Likely repeats are shown but not ticked: a file with the same name as an earlier one from another folder, a second export such as `IMG_1 (1)`, or the moving part of a Live Photo.
+
+To see what is new without adding anything, put `--list` at the end.
+
+### Letting it upload
+
+Without an API key, the tool stops after converting and lists the themes to type in by hand. With a key, it does everything.
+
+1. On info-beamer's [permissions page](https://info-beamer.com/permissions), create a policy that only allows what the tool needs:
+
+   ```json
+   {
+     "Version": 1,
+     "Statements": [{
+       "Effect": "allow",
+       "Action": ["account:detail", "asset:list", "asset:upload", "setup:detail", "setup:update:config"]
+     }]
+   }
+   ```
+
+2. Create an ACL with that policy, then a self-access with that ACL. Its menu has **View API Key**. info-beamer explains this in its [permission guide](https://info-beamer.com/doc/permissions).
+3. Store the key in the macOS Keychain. The text stays hidden while you paste it:
+
+   ```bash
+   python3 tools/add_photos.py --save-key
+   ```
+
+   On other systems, set `INFO_BEAMER_KEY` instead.
+4. The first time, add the number at the end of your setup's address. It is remembered.
+
+   ```bash
+   python3 tools/add_photos.py ~/Pictures/originals --setup 123456
+   ```
+
+Good to know:
+
+- **It never deletes or overwrites** anything on info-beamer. The new items go at the end of the playlist, and a copy of the old playlist is saved next to the converted files first.
+- **It stops before the account holds more than 1000 MB**, about what info-beamer's free plan includes. Use `--limit` to change that.
+- **Close the setup page** in your browser first. Saving an old copy of that page afterwards would remove the new items from the playlist.
+- **If it stops halfway**, run it again. It continues with the choices you made.
+
+**Status, December 26, 2026:** tested against a stand-in for info-beamer's [API](https://info-beamer.com/doc/api), written from its documentation. It has not uploaded to a real account yet.
+
+## Converting a whole folder
 
 ```bash
 pip install pillow
@@ -45,7 +110,7 @@ At these settings a minute of video is about 15 MB. The first 45 clips came to 2
 - **Last frame holds** until the next photo has fully covered it, so there is no black gap.
 - **No photo effects.** Videos are drawn without the photo shader. With it, the Pi showed the other lens's photo instead of the video.
 
-## Uploading
+## Uploading by hand
 
 1. Drag the finished files into [Assets](https://info-beamer.com/assets). Leave the page open until every upload says completed. Reloading it cancels the rest.
 2. In the setup, click **Add item**, pick the files, and type their **Themes**. The play time of a video is filled in automatically.
