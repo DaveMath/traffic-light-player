@@ -3,6 +3,7 @@
 # - flashes an LED strip on GPIO18 in step with the yellow light
 # - watches a crosswalk button on GPIO4, which runs the lights
 # - turns the screens off and on again at the set hours
+# - wakes them for a while when the button is pressed during those hours
 # Needs "permissions": {"gpio": "Access GPIO"} in node.json.
 import json
 import os
@@ -15,7 +16,10 @@ BUTTON_PIN = 4    # GPIO4, physical pin 7. The Pi keeps it high by default,
 FADE = 0.6        # same as FADE in node.lua
 FLASH = 0.9       # same as FLASH in node.lua
 BLINKS = 3        # same as BLINKS in node.lua
-BUSY = 10         # ignore the button this long before the lights run anyway
+BUSY = 10         # same as BUSY in node.lua. Ignore the button this long
+                  # before the lights run anyway
+AWAKE = 5 * 60    # a press at night keeps the screens on this long, in seconds
+WAKE = 8          # the player and the monitors need this long to come on
 SCREEN_CHECK = 60 # repeat the current screen state this often, in seconds
 FADE_TO_BLACK = 5 # node.lua needs this long before the screens go off
 STARTUP = 20      # never turn the screens off sooner after starting
@@ -92,7 +96,8 @@ def last_run(now, c, pressed):
     # when the current or latest run of the lights started
     every = c.get("signal_every", 5) * 60
     start = now - now % every if every > 0 and run_length(c) else None
-    if pressed is not None and (start is None or pressed > start):
+    if pressed is not None and (
+            start is None or pressed + run_length(c) + BUSY > start):
         start = pressed
     return start
 
@@ -101,12 +106,12 @@ def flash(t, count):
     return 0 < t < count * FLASH and t % FLASH < FLASH * 0.6
 
 
-def yellow_is_on(now, c, pressed=None):
+def yellow_is_on(now, c, pressed=None, awake_until=0):
     if c.get("ruler") or not c.get("led_strip"):
         return False
     if c.get("lights_test"):
         return True
-    if is_night(now, c):
+    if is_resting(now, c, awake_until):
         return False
     every = c.get("signal_every", 5) * 60
     total = run_length(c)
@@ -127,15 +132,16 @@ def yellow_is_on(now, c, pressed=None):
     return flash(t, BLINKS)
 
 
-def screens_on(now, c):
+def is_resting(now, c, awake_until):
+    # night, and nobody pressed the button lately
     if c.get("ruler") or c.get("lights_test"):
-        return True
-    return not is_night(now, c)
+        return False
+    return is_night(now, c) and now >= awake_until
 
 
 def accepts_press(now, c, pressed):
     total = run_length(c)
-    if not total or c.get("ruler") or c.get("lights_test") or is_night(now, c):
+    if not total or c.get("ruler") or c.get("lights_test"):
         return False
     start = last_run(now, c, pressed)
     if start is not None and now - start <= total:
@@ -148,7 +154,7 @@ def main():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     config, next_load = {}, 0
     led_ready = button_ready = last = False
-    down, pressed = 0, None
+    down, pressed, awake_until, next_awake = 0, None, 0, 0
     screens, next_screens = None, 0
     night_since, started = None, time.time()
     if os.path.exists(pin_dir(LED_PIN)):    # left over from an earlier run
@@ -164,7 +170,7 @@ def main():
             next_load = now + 2
 
         if config:
-            if screens_on(now, config):
+            if not is_resting(now, config, awake_until):
                 night_since = None
                 want = True
             else:
@@ -185,18 +191,32 @@ def main():
             # must be down for 3 checks in a row, and counts once per press
             down = down + 1 if button_is_down() else 0
             if down == 3:
-                if accepts_press(now, config, pressed):
+                if is_resting(now, config, awake_until):
+                    # the lights run as soon as the screens are on
+                    pressed = now if screens else now + WAKE
+                    awake_until = pressed + AWAKE
+                    next_awake = 0
+                    print("button: waking the screens")
+                elif accepts_press(now, config, pressed):
                     pressed = now
+                    if awake_until > now:
+                        awake_until = now + AWAKE
                     print("button: running the lights")
                     sock.sendto("%s/press:%.3f" % (NODE, now),
                                 ("127.0.0.1", 4444))
                 else:
-                    print("button: ignored, the lights are busy or resting")
+                    print("button: ignored, the lights are busy")
+
+            # turning the screens on restarts the player, so keep telling it
+            if now < awake_until and (now >= next_awake or next_awake - now > 1):
+                sock.sendto("%s/awake:%.3f,%.3f" % (NODE, pressed, awake_until),
+                            ("127.0.0.1", 4444))
+                next_awake = now + 1
 
         if config.get("led_strip") and not led_ready:
             setup_pin(LED_PIN, "low")
             led_ready = True
-        on = yellow_is_on(now, config, pressed)
+        on = yellow_is_on(now, config, pressed, awake_until)
         if on != last:
             set_led(on)
             last = on

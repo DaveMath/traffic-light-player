@@ -501,17 +501,27 @@ end
 
 -- The crosswalk button starts an extra run. The service watches the button and
 -- sends the time it was pressed.
+local BUSY = 10 -- a run on the clock this soon after a pressed one is skipped
 local pressed_at = nil
 local presses = 0
+
+-- A press at night wakes the screens. The player starts again for that, so the
+-- service keeps repeating when the lights should run and how long to stay on.
+local awake_until = 0
 
 -- When the current run started, or the last one if none is running
 local function last_run()
     local every = signal_times()
     local start = every and now - now % every
-    if pressed_at and (not start or pressed_at > start) then
+    local total = signal_length() or 0
+    if pressed_at and pressed_at <= now and (not start or pressed_at + total + BUSY > start) then
         start = pressed_at
     end
     return start
+end
+
+local function is_resting()
+    return Config.is_night() and now >= awake_until
 end
 
 util.data_mapper{
@@ -524,19 +534,34 @@ util.data_mapper{
             presses = presses + 1
         end
     end;
+    awake = function(msg)
+        local start, ends = msg:match("^([%d.]+),([%d.]+)$")
+        start, ends = tonumber(start), tonumber(ends)
+        if not start then
+            return
+        end
+        awake_until = ends
+        if start > (pressed_at or 0) then
+            print "crosswalk button woke the screens"
+            pressed_at = start
+            presses = presses + 1
+        end
+    end;
 }
 
 -- At night everything fades to black. The service then turns the screens off,
 -- which also stops this player until the morning.
 local Night = (function()
-    local level = 0 -- 0 = day, 1 = photos fully dark
+    local level = nil -- 0 = day, 1 = photos fully dark
     local changed, woke = 0, nil
 
     local function update()
         local last = changed
         changed = now
         local step = math.max(0, math.min(0.1, now - last)) / 3
-        if Config.is_night() then
+        -- started at night: stay dark, don't show photos first
+        level = level or (is_resting() and 1 or 0)
+        if is_resting() then
             level = math.min(1, level + step)
             woke = nil
         elseif level > 0 then
@@ -550,8 +575,8 @@ local Night = (function()
 
     return {
         update = update;
-        level = function() return level end;
-        asleep = function() return level >= 1 and not woke end;
+        level = function() return level or 0 end;
+        asleep = function() return (level or 0) >= 1 and not woke end;
     }
 end)()
 
@@ -577,13 +602,15 @@ local function draw_signal()
 
     local dark, on, yellow = 0, -1, 0
     local night = Night.level()
-    if night > 0 then
+    if is_resting() then
         dark = night
     elseif start and total and now - start <= total then
         local t = now - start
-        dark = lit(t, 0, total, FADE)
+        dark = math.max(night, lit(t, 0, total, FADE))
         on = t - FADE
         yellow = flash(on - red, flashes)
+    elseif night > 0 then
+        dark = night
     else
         -- between runs the yellow lens also flashes on its own, over the photos
         local blink = a.yellow_every or 0
