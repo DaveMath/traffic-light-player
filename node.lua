@@ -526,8 +526,8 @@ util.data_mapper{
     end;
 }
 
--- At night the photos rest and only the yellow lens flashes, slowly and dimly
-local NIGHT_YELLOW = 0.35
+-- At night everything fades to black. The service then turns the screens off,
+-- which also stops this player until the morning.
 local Night = (function()
     local level = 0 -- 0 = day, 1 = photos fully dark
     local changed, woke = 0, nil
@@ -579,9 +579,6 @@ local function draw_signal()
     local night = Night.level()
     if night > 0 then
         dark = night
-        if night >= 1 then
-            yellow = NIGHT_YELLOW * lit(now % 2, 0, 1, 0.2)
-        end
     elseif start and total and now - start <= total then
         local t = now - start
         dark = lit(t, 0, total, FADE)

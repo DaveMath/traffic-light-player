@@ -24,7 +24,7 @@ In the setup, tick **Crosswalk button** and save.
 ## How it behaves
 
 - One press counts once, however long it is held.
-- Presses are ignored while the lights are running, during **Night flash**, and in the last 20 seconds or so before the lights run anyway.
+- Presses are ignored while the lights are running, while the screens are off, and in the last 20 seconds or so before the lights run anyway.
 - If a video is playing, the lights cut it off.
 - With the LED strip connected, it flashes along.
 

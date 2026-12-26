@@ -75,7 +75,7 @@ HD Player's code is still part of this version, under its original license (see 
 - Themes: each run of the lights starts the next one
 - An optional crosswalk button runs the lights and starts the next theme
 - Shows where and when a photo was taken, for a few seconds
-- Night flash: at set times the photos rest and only the yellow lens flashes, dimly
+- Screens off: at set times the photos fade out and both monitors go to sleep
 - Ruler pattern for alignment
 - Photos and short H.264 videos, without sound. Only one video plays at a time. Set its play time to the length of the clip
 
@@ -92,9 +92,11 @@ Needs a dual display layout (stacked) on a Pi 4. If the outputs are mirrored, ph
 
 With **Show place and date** on, the text comes from the file name, not from the photo's metadata. Name files like `Havana January 29 2023 - IMG_5126.jpg`. Files without a date in that form show no text.
 
-### Night flash
+### Screens off
 
-Pick the hours in **Night flash**. They follow the time zone set for the device in info-beamer.
+Pick the hours in **Screens off**. The photos fade to black, then the Pi stops the HDMI signal, so the monitors switch their backlights off if they support power saving. The hours follow the time zone set for the device in info-beamer.
+
+This uses the same built-in command as info-beamer's [Power Saver](https://github.com/info-beamer/package-power-saver) package. Don't use both. After a power cut during these hours, the screens come on for a short time before going off again.
 
 ## Install it
 
@@ -108,7 +110,7 @@ You need a Raspberry Pi 4, two monitors and an [info-beamer](https://info-beamer
 6. **Fit it to your light.** Turn on **Ruler pattern**, read which rows you can see through each lens, and enter them. The default numbers only fit our housing and monitors, see [SIZING.md](SIZING.md).
 7. **Start it.** Assign the setup to your Pi and save.
 
-The LED strip, the crosswalk button, the captions and the night flash are off until you turn them on in the setup.
+The LED strip, the crosswalk button, the captions and the screen hours are off until you turn them on in the setup.
 
 **Updates:** to get a newer version, open the package in info-beamer and click **Check and update to latest release**.
 

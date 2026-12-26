@@ -340,12 +340,12 @@
       "hint": "A button between GPIO4 (pin 7) and ground (pin 9) runs the lights and starts the next theme"
     },
     {
-      "title": "Night flash",
+      "title": "Screens off",
       "name": "night_hours",
       "type": "schedule",
       "ui_width": 3,
       "default": "never",
-      "hint": "At these times the photos rest and only the yellow lens flashes, dimly. Uses the time zone of the device"
+      "hint": "At these times the photos fade out and both monitors go to sleep. Uses the time zone of the device"
     },
     {
       "title": "Show place and date",

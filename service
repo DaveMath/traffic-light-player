@@ -2,6 +2,7 @@
 # Works the pins of the Pi for node.lua:
 # - flashes an LED strip on GPIO18 in step with the yellow light
 # - watches a crosswalk button on GPIO4, which runs the lights
+# - turns the screens off and on again at the set hours
 # Needs "permissions": {"gpio": "Access GPIO"} in node.json.
 import json
 import os
@@ -15,7 +16,11 @@ FADE = 0.6        # same as FADE in node.lua
 FLASH = 0.9       # same as FLASH in node.lua
 BLINKS = 3        # same as BLINKS in node.lua
 BUSY = 10         # ignore the button this long before the lights run anyway
+SCREEN_CHECK = 60 # repeat the current screen state this often, in seconds
+FADE_TO_BLACK = 5 # node.lua needs this long before the screens go off
+STARTUP = 20      # never turn the screens off sooner after starting
 GPIO = "/sys/class/gpio"
+SYNCER = os.environ.get("SYNCER_SOCKET", "/tmp/syncer")
 NODE = os.environ.get("NODE", "root")
 
 
@@ -48,6 +53,20 @@ def set_led(on):
 def button_is_down():
     with open(pin_dir(BUTTON_PIN) + "/value") as f:
         return f.read(1) == "0"
+
+
+def set_screens(on):
+    # The same command info-beamer's Power Saver package uses. Off stops the
+    # player and the HDMI signal, so the monitors go to sleep.
+    try:
+        upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            upstream.connect(SYNCER)
+            upstream.sendall(b"tv on\n" if on else b"tv off\n")
+        finally:
+            upstream.close()
+    except (IOError, OSError) as err:
+        print("cannot switch the screens: %s" % err)
 
 
 def load_config():
@@ -88,7 +107,7 @@ def yellow_is_on(now, c, pressed=None):
     if c.get("lights_test"):
         return True
     if is_night(now, c):
-        return False            # the strip can't be dimmed
+        return False
     every = c.get("signal_every", 5) * 60
     total = run_length(c)
     start = last_run(now, c, pressed)
@@ -108,6 +127,12 @@ def yellow_is_on(now, c, pressed=None):
     return flash(t, BLINKS)
 
 
+def screens_on(now, c):
+    if c.get("ruler") or c.get("lights_test"):
+        return True
+    return not is_night(now, c)
+
+
 def accepts_press(now, c, pressed):
     total = run_length(c)
     if not total or c.get("ruler") or c.get("lights_test") or is_night(now, c):
@@ -124,6 +149,8 @@ def main():
     config, next_load = {}, 0
     led_ready = button_ready = last = False
     down, pressed = 0, None
+    screens, next_screens = None, 0
+    night_since, started = None, time.time()
     if os.path.exists(pin_dir(LED_PIN)):    # left over from an earlier run
         setup_pin(LED_PIN, "low")
         led_ready = True
@@ -135,6 +162,21 @@ def main():
             except (IOError, OSError, ValueError):
                 pass                # being replaced, try again shortly
             next_load = now + 2
+
+        if config:
+            if screens_on(now, config):
+                night_since = None
+                want = True
+            else:
+                night_since = night_since or now
+                want = (now - night_since < FADE_TO_BLACK
+                        or 0 <= now - started < STARTUP)
+            if (want != screens or now >= next_screens
+                    or next_screens - now > SCREEN_CHECK):
+                if want != screens:
+                    print("screens: %s" % ("on" if want else "off"))
+                set_screens(want)
+                screens, next_screens = want, now + SCREEN_CHECK
 
         if config.get("button"):
             if not button_ready:
